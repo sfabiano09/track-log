@@ -179,8 +179,8 @@ tr.pending td.c-time::after{content:" ⟳";color:var(--warn)}
     <select id="race" aria-label="Race"></select>
     <div class="days" id="days" role="group" aria-label="Day"></div>
     <span class="spacer"></span>
-    <button class="btn" type="button" id="importBtn" hidden>Import readings</button>
-    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <button class="btn" type="button" id="importBtn" hidden title="A Track Log import file, or the Track Info Database Excel sheet">Import readings</button>
+    <input type="file" id="importFile" accept=".json,application/json,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <button class="btn" type="button" id="dl" title="The whole race, one tab per day">Download race (Excel)</button>
   </div>
 
@@ -570,15 +570,34 @@ $("dl").onclick = () => {
 };
 /* ---------- import (Edit login only): a Track Log import file prepared from a workbook ---------- */
 $("importBtn").onclick = () => $("importFile").click();
+// loads a script once, when it's first needed (the Excel reader is large)
+function loadScript(src) {
+  loadScript.p = loadScript.p || {};
+  return loadScript.p[src] = loadScript.p[src] || new Promise((ok, bad) => {
+    const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => { delete loadScript.p[src]; bad(new Error("Couldn't load " + src)); };
+    document.head.appendChild(el);
+  });
+}
 $("importFile").onchange = async () => {
   const f = $("importFile").files[0]; $("importFile").value = ""; if (!f) return;
-  let data; try { data = JSON.parse(await f.text()); } catch (_) { toast("That file isn't a Track Log import file."); return; }
+  let data;
+  if (/\.xlsx$/i.test(f.name)) {                             // the season's run sheet straight from Excel
+    toast("Reading the Excel file…");
+    try {
+      await loadScript("../vendor/xlsx.full.min.js"); await loadScript("../history-xlsx.js");
+      const { runs, skipped } = TLHistory.fromWorkbook(XLSX, new Uint8Array(await f.arrayBuffer()), f.name);
+      if (skipped.length) console.warn("Rows left out:", skipped);
+      data = { format: "tracklog-history", runs, skipped };
+    } catch (e) { console.error(e); toast("Couldn't read that Excel file. Is it the Track Info Database sheet?"); return; }
+  }
+  else try { data = JSON.parse(await f.text()); } catch (_) { toast("That file isn't a Track Log import file."); return; }
   if (data && data.format === "tracklog-history") {           // the season's run sheet, for "Most similar Austin runs"
     const runs = Array.isArray(data.runs) ? data.runs.filter(r => r && r.id && r.event && r.date) : [];
-    if (!runs.length) { toast("That file has no runs to import."); return; }
+    if (!runs.length) { toast(/\.xlsx$/i.test(f.name) ? "No runs found. Pick the Track Info Database sheet (one run per row)." : "That file has no runs to import."); return; }
     const btn = $("importBtn"); btn.disabled = true;
     try { await saveHistory(runs, (n, t) => { btn.textContent = `Importing ${n}/${t}…`; });
-      toast(`Imported ${runs.length} runs into the run history.`); }
+      const sk = (data.skipped || []).length;
+      toast(`Imported ${runs.length} runs into the run history.` + (sk ? ` ${sk} row${sk > 1 ? "s" : ""} left out (unknown track code or no date).` : "")); }
     catch (e) { toast(e && e.code === "permission-denied" ? "Only the Edit login can import." : "Import stopped: " + (e.message || e)); }
     btn.disabled = false; btn.textContent = "Import readings"; return;
   }
