@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp, arrayUnion, writeBatch } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
+  onSnapshot, query, orderBy, serverTimestamp, arrayUnion, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDwOMi5iZjscZZf27CEwoX5ADFpoadrt3w",
@@ -115,4 +115,11 @@ export const deleteHistoryRun = id => deleteDoc(doc(db, "history", id));
 /** Live list of every run in the history. cb(runs) */
 export function watchHistory(cb, onErr) {
   return onSnapshot(collection(db, "history"), s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), onErr);
+}
+
+/* ---------- KEG grip-tester pulls: uploaded by the KEG display to events/{race}/keg/{pull} ---------- */
+/** All KEG pulls for one race, newest first. Each has date, time, lane, loc (slKeg/k10/k60/k80/k125/k330), avg, peak, var. */
+export async function getKeg(eventId) {
+  const s = await getDocs(collection(db, "events", eventId, "keg"));
+  return s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
 }

@@ -101,6 +101,13 @@ header.top{display:flex;align-items:center;gap:12px;padding-block:14px 10px}
 .pick-card{width:100%;background:var(--surface);border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:12px;
   padding:18px max(16px,env(safe-area-inset-right,0)) calc(16px + env(safe-area-inset-bottom,0)) max(16px,env(safe-area-inset-left,0))}
 .pick-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.keglist{max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.kegrow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:10px 12px;min-height:56px;font:500 15px/1.3 var(--body);color:var(--ink)}
+.kegrow[aria-pressed="true"]{border:2px solid var(--note);background:var(--note-soft)}
+.kegrow b{font:700 18px/1.1 var(--display)}
+.kegrow .kv{font:700 28px/1 var(--display);grid-row:span 2}
+.kegrow .ks{color:var(--muted);font-size:13px}
+.kegrow .same{color:var(--note);font-weight:600}
 .btn.big{min-height:64px;font-size:19px}
 .btn.done-mark{background:var(--surface);color:var(--good);border-color:var(--good)}
 .row .xl.wa::before{background:#25D366}
@@ -241,7 +248,7 @@ legend{padding:0;margin-bottom:8px}
   </fieldset>
 
   <fieldset data-show="run track">
-    <div class="sec"><span class="label">KEG readings</span></div>
+    <div class="sec"><span class="label">KEG readings</span><button class="btn note" id="addKeg" type="button">Add KEG</button></div>
     <div class="stations">
       <div class="station wide2">
         <span class="label">Starting line</span>
@@ -351,6 +358,18 @@ legend{padding:0;margin-bottom:8px}
 </section>
 
 <!-- Send chooser (after Save & Text) -->
+<div class="pick-sheet" id="kegPick" hidden role="dialog" aria-labelledby="kegPickTitle">
+  <div class="pick-card">
+    <div class="label" id="kegPickTitle">Add KEG pulls</div>
+    <p class="help" id="kegHelp">Tap the pulls that go with this reading. Pulls at the same spot are averaged.</p>
+    <div class="keglist" id="kegList"></div>
+    <div class="pick-row">
+      <button class="btn" type="button" id="kegCancel">Cancel</button>
+      <button class="btn primary" type="button" id="kegUse">Use selected</button>
+    </div>
+  </div>
+</div>
+
 <div class="pick-sheet" id="sendPick" hidden role="dialog" aria-labelledby="sendPickTitle">
   <div class="pick-card">
     <div class="label" id="sendPickTitle">Saved. Send it to…</div>
@@ -748,6 +767,45 @@ function openForm(type,entry){
   if(!entry&&(type==="run"||type==="track")&&(cfg.key||stationReady()))pullWeather(true);
 }
 function readForm(){FIELDS.forEach(f=>{const el=$("f_"+f);if(el)editing[f]=el.value.trim()})}
+/* ---------- Add KEG: pulls uploaded by the KEG grip-tester display ---------- */
+const KEG_LOC={slKeg:"Starting line",k10:"10 ft",k60:"60 ft",k80:"80 ft",k125:"125 ft",k330:"330 ft"};
+let kegPulls=[];
+const hmMin=t=>{if(!t)return NaN;const[h,m,s]=String(t).split(":").map(Number);return h*60+(m||0)+(s||0)/60};
+async function openKeg(){
+  if(!editing)return; readForm();
+  if(!window.LIVE||!LIVE.getKeg||!LIVE.role){toast("Sign in first to see KEG pulls.");return}
+  $("kegList").innerHTML='<p class="help">Loading KEG pulls…</p>';$("kegPick").hidden=false;
+  let list;
+  try{list=await LIVE.getKeg(editing.event,editing.date)}
+  catch(e){$("kegList").innerHTML=`<p class="help">Couldn't load KEG pulls (${esc(e.message||e)}). They need a signal the first time.</p>`;return}
+  const lane=editing.lane||"", at=hmMin(editing.time||nowHM());
+  // this day's pulls that have an average; same lane first, then closest in time to this reading
+  kegPulls=list.filter(k=>k.date===editing.date&&k.ok!==false&&has(k.avg)&&KEG_LOC[k.loc])
+    .sort((a,b)=>((lane&&a.lane!==lane)-(lane&&b.lane!==lane))||(Math.abs(hmMin(a.time)-at)-Math.abs(hmMin(b.time)-at)));
+  if(!kegPulls.length){$("kegList").innerHTML=`<p class="help">No KEG pulls uploaded for ${esc(editing.event)} on this day yet. Check that the display shows "All uploaded".</p>`;return}
+  const used=new Set(editing.kegIds||[]);
+  $("kegList").innerHTML=kegPulls.map((k,i)=>{
+    // pre-select: already attached, or same lane within 20 minutes of this reading
+    const on=used.size?used.has(k.id):(!!lane&&k.lane===lane&&Math.abs(hmMin(k.time)-at)<=20);
+    return `<button type="button" class="kegrow" data-i="${i}" aria-pressed="${on}">
+      <span><b>${esc(KEG_LOC[k.loc])}</b> · ${esc(time12(String(k.time).slice(0,5)))}${k.lane?` · <span class="${k.lane===lane?"same":""}">Lane ${esc(k.lane)}</span>`:""}</span>
+      <span class="kv">${Math.round(k.avg)}</span>
+      <span class="ks">peak ${Math.round(k.peak)} · ± ${Math.round(k.var)}</span></button>`}).join("");
+}
+function useKeg(){
+  const sel=[...$("kegList").querySelectorAll('.kegrow[aria-pressed="true"]')].map(b=>kegPulls[+b.dataset.i]);
+  if(!sel.length){toast("Tap at least one pull, or Cancel.");return}
+  const by={};sel.forEach(k=>(by[k.loc]=by[k.loc]||[]).push(+k.avg));
+  const done=[];
+  for(const[loc,vals]of Object.entries(by)){
+    const el=$("f_"+loc);if(!el)continue;
+    el.value=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);el.classList.add("auto");
+    done.push(KEG_LOC[loc]+(vals.length>1?` (avg of ${vals.length})`:""));
+  }
+  editing.kegIds=sel.map(k=>k.id);
+  $("kegPick").hidden=true;
+  toast("Filled "+done.join(", "));
+}
 function closeForm(){$("form").hidden=true;document.body.style.overflow="";editing=null}
 async function pullWeather(auto){
   const st=$("wxStatus");st.className="status";st.textContent="Getting weather…";
@@ -1024,6 +1082,11 @@ function sendVia(ch,entry,btn){
 }
 $("pickSms").onclick=()=>pickEntry&&sendVia("sms",pickEntry,$("pickSms"));
 $("pickWa").onclick=()=>pickEntry&&sendVia("wa",pickEntry,$("pickWa"));
+$("addKeg").onclick=openKeg;
+$("kegUse").onclick=useKeg;
+$("kegCancel").onclick=()=>{$("kegPick").hidden=true};
+$("kegList").addEventListener("click",e=>{const b=e.target.closest(".kegrow");if(b)b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")==="true"?"false":"true")});
+$("kegPick").addEventListener("click",e=>{if(e.target.id==="kegPick")$("kegPick").hidden=true});
 $("pickDone").onclick=()=>{$("sendPick").hidden=true;pickEntry=null};
 $("sendPick").addEventListener("click",e=>{if(e.target.id==="sendPick"){$("sendPick").hidden=true;pickEntry=null}});
 $("waCrew").onclick=()=>{readForm();sendVia("wa",editing,null)};
@@ -1305,12 +1368,13 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 if(!cfg.key&&!stationReady()&&!list(cfg.phones).length)setTimeout(()=>toast("Open Settings to set up the weather and crew numbers."),600);
 </script>
 <script type="module">
-import { login, logout, watchRole, watchEntries, saveEntry, deleteEntry, eventIdFor, legacyEventIdFor, saveHistoryRun, deleteHistoryRun, watchHistory } from "../fb.js";
+import { login, logout, watchRole, watchEntries, saveEntry, deleteEntry, eventIdFor, legacyEventIdFor, saveHistoryRun, deleteHistoryRun, watchHistory, getKeg } from "../fb.js";
 const LIVE = window.LIVE = {
   role: null,
   save(e){ const c = { ...e }; delete c.dirty; delete c.xl; delete c._pending;   // _eid is kept so an old reading moves to its race week
     saveEntry(c).catch(err => toast(err && err.code === "permission-denied" ? "This login can't save. Sign in with the Edit password." : "Couldn't save to the team database: " + (err.message || err)));
     saveRunHistory(c); },
+  getKeg(track, date){ return getKeg(eventIdFor(track, date)); },
   del(e){ deleteEntry(e).catch(err => toast("Couldn't delete from the team database: " + (err.message || err)));
     if(e.type === "run") deleteHistoryRun("tl-" + e.id).catch(() => {}); }
 };
