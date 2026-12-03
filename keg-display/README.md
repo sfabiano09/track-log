@@ -58,6 +58,9 @@ through each one with you; this is the reference copy.
    - `#if 0` at the top to `#if 1`
    - `LV_COLOR_DEPTH` to `16`
    - `LV_FONT_MONTSERRAT_20`, `_28` and `_48` to `1`
+4b. **Get this software:** on GitHub, switch the branch to `keg-display`, then **Code > Download ZIP**.
+   Extract it and copy the `keg-display\KegDisplay` folder into `Documents\Arduino`, so it sits next to
+   the `libraries` folder: `Documents\Arduino\KegDisplay\KegDisplay.ino`.
 5. **Board files:** from the ESP32_Display_Panel library's LVGL v8 example (File > Examples > ESP32_Display_Panel),
    copy `lvgl_v8_port.h`, `lvgl_v8_port.cpp` and `esp_panel_board_supported_conf.h` into the
    `KegDisplay` folder. In `esp_panel_board_supported_conf.h`, set `ESP_PANEL_BOARD_DEFAULT_USE_SUPPORTED`
