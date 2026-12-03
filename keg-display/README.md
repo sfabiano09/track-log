@@ -84,15 +84,25 @@ The display gets its **own login** so the Edit password never has to live on the
 
 1. Firebase console > **Authentication** > Users > **Add user**: email `keg@tracklog.team`, a new password.
    Put that password in `secrets.h`.
-2. Firebase console > **Firestore Database** > **Rules**: inside `match /databases/{database}/documents { ... }`
-   add the block below, then **Publish**. It lets the KEG login write pulls and nothing else; signed-in
-   team logins can read them.
+2. Firebase console > **Firestore** > **Rules**. The rules in use (published Dec 3, 2026):
 
 ```
-match /events/{eid}/keg/{kid} {
-  allow read: if request.auth != null;
-  allow write: if request.auth != null
-    && request.auth.token.email in ['keg@tracklog.team', 'edit@tracklog.team'];
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Team logins (Edit and View): read everything. Only Edit can change anything.
+    match /{doc=**} {
+      allow read: if request.auth != null
+                  && request.auth.token.email != 'keg@tracklog.team';
+      allow write: if request.auth != null
+                   && request.auth.token.email == 'edit@tracklog.team';
+    }
+    // KEG display: can add and update its own pulls, nothing else.
+    match /events/{eid}/keg/{kid} {
+      allow create, update: if request.auth != null
+                            && request.auth.token.email == 'keg@tracklog.team';
+    }
+  }
 }
 ```
 
