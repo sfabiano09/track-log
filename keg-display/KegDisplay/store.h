@@ -34,6 +34,7 @@ namespace Store {
   // Oldest waiting pull as JSON (fills path too); false if none.
   bool nextPending(String& path, String& json);
   void markUploaded(const String& path);
+  int  clearPending();   // deletes every pull still waiting to upload; returns how many
   // Gives pulls taken before the clock was set their real date and time (same power-on only).
   void fixClock();
   int  noClockCount();

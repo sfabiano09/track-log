@@ -17,6 +17,9 @@ static const int CURVE_PER = RATE / CURVE_RATE_HZ;
 
 static SemaphoreHandle_t mtx;
 static volatile bool paused = false, recordingNow = false, sensorGood = false, haveResult = false;
+// Not armed until the force has rested near zero for half a second: after power-on, after the
+// Check/Settings screens, and after an over-long "pull" (tester stood on end or handled).
+static volatile bool armed = false, tooLong = false;
 static volatile float liveVal = 0, absVal = 0;
 static volatile uint32_t lastReadMs = 0;
 
@@ -43,7 +46,7 @@ static void finishPull() {
 
 static void task(void*) {
   float avg4[4] = {0}; int a4 = 0;          // 4-reading moving average (about 12 ms)
-  int above = 0, belowMs = 0; bool afterPeak = false; float peak = 0;
+  int above = 0, belowMs = 0, quietMs = 0; bool afterPeak = false; float peak = 0;
   for (;;) {
     int32_t raw;
     if (!NAU7802::available() || !NAU7802::read(raw)) {
@@ -68,6 +71,11 @@ static void task(void*) {
         workingZero = m;
 
       pre[prePos] = f; prePos = (prePos + 1) % PRE_N;
+      if (!armed) {
+        quietMs = fabsf(f) < END_THRESHOLD ? quietMs + 1000 / RATE : 0;
+        if (quietMs >= 500) armed = true;
+        above = 0; continue;
+      }
       above = f > START_THRESHOLD ? above + 1 : 0;
       if (above >= 3) {                                       // a pull has started
         recN = 0;
@@ -88,9 +96,11 @@ static void task(void*) {
       curveLive[curveN] = s / CURVE_PER; curveN = curveN + 1;
     }
     belowMs = (afterPeak && f < END_THRESHOLD) ? belowMs + 1000 / RATE : 0;
-    if (belowMs >= END_HOLD_MS || recN >= REC_MAX) {          // back home (or ran out of room)
+    if (belowMs >= END_HOLD_MS) {                             // back home: a real pull
       recordingNow = false; above = 0;
       finishPull();
+    } else if (recN >= REC_MAX) {                             // longer than any motor run: not a pull
+      recordingNow = false; above = 0; armed = false; quietMs = 0; tooLong = true;
     }
   }
 }
@@ -107,7 +117,8 @@ bool  Meas::sensorOk() { return sensorGood; }
 float Meas::live() { return liveVal; }
 float Meas::absolute() { return absVal; }
 bool  Meas::recording() { return recordingNow; }
-void  Meas::setPaused(bool p) { paused = p; }
+void  Meas::setPaused(bool p) { paused = p; if (!p) armed = false; }
+bool  Meas::takeTooLong() { if (!tooLong) return false; tooLong = false; return true; }
 
 bool Meas::steady(float& mean) {
   float m, sp; rawStats(m, sp);

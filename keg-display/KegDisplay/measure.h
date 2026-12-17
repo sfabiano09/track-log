@@ -11,6 +11,7 @@ namespace Meas {
   bool  recording();           // a pull is in progress
   int   liveCurve(float* out, int max);  // the pull so far, CURVE_RATE_HZ points
   bool  takeResult(TestResult& r);       // true once for each finished pull
+  bool  takeTooLong();         // true once after a 'pull' that ran past MAX_TEST_MS (ignored, not saved)
   void  setPaused(bool p);     // pause pull detection and auto-zero (Check / calibration screens)
   bool  zeroNow();             // Zero button / calibration step 1 (tester lying flat)
   bool  calibrateReference();  // calibration step 2 (tester standing on end = CAL_REFERENCE)

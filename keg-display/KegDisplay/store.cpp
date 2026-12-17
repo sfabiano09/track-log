@@ -110,6 +110,14 @@ void Store::markUploaded(const String& path) {
   unlock();
 }
 
+int Store::clearPending() {
+  lock(); int n = 0;
+  File d = LittleFS.open("/pending"); String names[60]; int k = 0;
+  for (File f = d.openNextFile(); f && k < 60; f = d.openNextFile()) names[k++] = f.name();
+  for (int i = 0; i < k; i++) if (LittleFS.remove("/pending/" + names[i])) n++;
+  unlock(); return n;
+}
+
 int Store::noClockCount() {
   lock(); int n = 0; File d = LittleFS.open("/pending");
   for (File f = d.openNextFile(); f; f = d.openNextFile()) if (String(f.name()).startsWith("noclock")) n++;

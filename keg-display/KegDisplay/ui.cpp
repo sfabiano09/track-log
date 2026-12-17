@@ -115,6 +115,22 @@ static void onCalRef(lv_event_t*) {
                                                        : "Nothing on the load cell. Stand the tester on end first.");
 }
 
+static uint32_t clearArmedUntil = 0;
+static void onClearPending(lv_event_t* e) {
+  lv_obj_t* lbl = lv_obj_get_child(lv_event_get_target(e), 0);
+  int n = Store::pendingCount();
+  if (millis() < clearArmedUntil) {
+    clearArmedUntil = 0; int k = Store::clearPending();
+    lv_label_set_text(lbl, "Delete waiting pulls");
+    String m = "Deleted " + String(k) + " waiting pull" + (k == 1 ? "" : "s"); UI::toast(m.c_str());
+  } else if (n == 0) {
+    UI::toast("Nothing waiting to upload");
+  } else {
+    clearArmedUntil = millis() + 4000;
+    String m = "Tap again to delete " + String(n); lv_label_set_text(lbl, m.c_str());
+  }
+}
+
 // ---------- build ----------
 void UI::begin() {
   lv_obj_t* scr = lv_scr_act();
@@ -215,6 +231,7 @@ void UI::begin() {
   lblCal = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Lay the tester flat, press Step 1. Stand it on end, press Step 2.");
   lv_obj_set_width(lblCal, 760); lv_obj_set_pos(lblCal, 0, 244);
   lblNet = label(pnlSet, &lv_font_montserrat_20, C_MUTED, ""); lv_obj_set_width(lblNet, 520); lv_obj_set_pos(lblNet, 0, 300);
+  b = button(pnlSet, "Delete waiting pulls", onClearPending); lv_obj_set_width(b, 300); lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 0, 0);
   b = button(pnlSet, "Done", onSetClose, true); lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
   lblToast = label(scr, &lv_font_montserrat_20, lv_color_white(), "");
@@ -318,5 +335,7 @@ void UI::tick() {
              Cloud::status().c_str(), pending);
     lv_label_set_text(lblNet, buf);
   }
+  if (Meas::takeTooLong()) UI::toast("Ignored: over 8 s, not a pull (not saved)");
+  if (clearArmedUntil && millis() > clearArmedUntil) clearArmedUntil = 0;
   if (toastUntil && millis() > toastUntil) { lv_obj_add_flag(lblToast, LV_OBJ_FLAG_HIDDEN); toastUntil = 0; }
 }
