@@ -9,13 +9,14 @@
 #include <esp_display_panel.hpp>
 #include <lvgl.h>
 #include "lvgl_v8_port.h"
-#include <driver/i2c.h>
+// New-style ESP-IDF I2C driver. The display library uses it, and the old <driver/i2c.h> driver
+// cannot be linked alongside it (the board aborts at power-on with "i2c: CONFLICT!").
+#include <driver/i2c_master.h>
 
 // (no "using namespace": the library class is also called Board)
 
 static esp_panel::board::Board* board = nullptr;
-static const i2c_port_t PORT = I2C_NUM_0;   // the library sets this bus up for the touch chip
-static const TickType_t I2C_TIMEOUT = pdMS_TO_TICKS(20);
+static const int I2C_TIMEOUT_MS = 20;
 
 bool Board::begin() {
   board = new esp_panel::board::Board();
@@ -30,10 +31,38 @@ bool Board::begin() {
 void Board::lvglLock() { lvgl_port_lock(-1); }
 void Board::lvglUnlock() { lvgl_port_unlock(); }
 
-// The I2C driver serializes access to the bus itself, so the touch chip and the NAU7802 can share it.
+// The display library has already set up the I2C bus (for the touch chip and IO expander).
+// We borrow that bus and add the NAU7802 as one more device on it; the driver keeps
+// the touch chip and the NAU7802 from talking over each other.
+static i2c_master_bus_handle_t bus = nullptr;
+struct Dev { uint8_t addr; i2c_master_dev_handle_t h; };
+static Dev devs[4];
+static int nDevs = 0;
+
+static i2c_master_dev_handle_t devFor(uint8_t addr) {
+  for (int i = 0; i < nDevs; i++) if (devs[i].addr == addr) return devs[i].h;
+  if (!bus) {
+    for (int p = 0; p < 2 && !bus; p++) {
+      if (i2c_master_get_bus_handle((i2c_port_num_t)p, &bus) != ESP_OK) bus = nullptr;
+    }
+    if (!bus) return nullptr;
+  }
+  if (nDevs >= 4) return nullptr;
+  i2c_device_config_t cfg = {};
+  cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+  cfg.device_address = addr;
+  cfg.scl_speed_hz = 100000;
+  i2c_master_dev_handle_t h = nullptr;
+  if (i2c_master_bus_add_device(bus, &cfg, &h) != ESP_OK) return nullptr;
+  devs[nDevs++] = {addr, h};
+  return h;
+}
+
 bool Board::i2cWrite(uint8_t addr, const uint8_t* data, size_t len) {
-  return i2c_master_write_to_device(PORT, addr, data, len, I2C_TIMEOUT) == ESP_OK;
+  i2c_master_dev_handle_t h = devFor(addr);
+  return h && i2c_master_transmit(h, data, len, I2C_TIMEOUT_MS) == ESP_OK;
 }
 bool Board::i2cWriteRead(uint8_t addr, uint8_t reg, uint8_t* out, size_t len) {
-  return i2c_master_write_read_device(PORT, addr, &reg, 1, out, len, I2C_TIMEOUT) == ESP_OK;
+  i2c_master_dev_handle_t h = devFor(addr);
+  return h && i2c_master_transmit_receive(h, &reg, 1, out, len, I2C_TIMEOUT_MS) == ESP_OK;
 }
