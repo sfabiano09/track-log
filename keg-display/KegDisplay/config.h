@@ -53,6 +53,6 @@ struct Loc { const char* code; const char* label; };
 static const Loc LOCS[] = {
   {"slKeg", "Behind line"}, {"k10", "10 ft"}, {"k60", "60 ft"},
   {"k80", "80 ft"}, {"k125", "125 ft"}, {"k330", "330 ft"},
-  {"other", "Other"},          // saved and uploaded, but Add KEG has no field for it
+  {"other", "Other"},          // shown on screen only: not saved, not uploaded
 };
 static const int NUM_LOCS = 7;

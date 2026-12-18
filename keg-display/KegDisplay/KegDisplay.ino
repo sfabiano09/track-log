@@ -49,9 +49,12 @@ void loop() {
   TestResult r;
   if (Meas::takeResult(r)) {
     SavedPull p; stampPull(p);
-    bool saved = Store::savePull(p, r, TRACKS[Store::S.track].name, LANES[Store::S.lane], LOCS[Store::S.loc].code);
+    // "Other" pulls are for reading off the screen only: not saved, not uploaded.
+    bool other = strcmp(LOCS[Store::S.loc].code, "other") == 0;
+    bool saved = other || Store::savePull(p, r, TRACKS[Store::S.track].name, LANES[Store::S.lane], LOCS[Store::S.loc].code);
     Board::lvglLock();
     UI::showResult(r, p);
+    if (other) UI::toast("Other: shown only, not uploaded");
     if (!saved) UI::toast("Could not save this pull (storage full?)");
     Board::lvglUnlock();
   }
