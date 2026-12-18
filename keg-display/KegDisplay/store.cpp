@@ -1,6 +1,7 @@
 #include "store.h"
 #include "config.h"
 #include "timeutil.h"
+#include "board.h"
 #include <Preferences.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
@@ -43,6 +44,7 @@ void Store::saveSettings() {
   prefs.putBool("cal", S.calibrated); prefs.putInt("zero", S.calZeroRaw); prefs.putFloat("scale", S.scale);
   prefs.putUChar("track", S.track); prefs.putUChar("lane", S.lane); prefs.putUChar("loc", S.loc);
   prefs.putUShort("settle", S.settleMs); prefs.putBool("round10", S.round10); prefs.putBool("autozero", S.autoZero);
+  Board::resyncScreen();
 }
 
 static float r1(float x) { return roundf(x * 10) / 10; }
@@ -68,6 +70,7 @@ bool Store::savePull(const SavedPull& p, const TestResult& r, const char* track,
   bool ok = f && serializeJson(d, f) > 0;
   if (f) f.close();
   unlock();
+  Board::resyncScreen();
   return ok;
 }
 
@@ -108,6 +111,7 @@ void Store::markUploaded(const String& path) {
     if (oldest.isEmpty() || !LittleFS.remove("/sent/" + oldest)) break;
   }
   unlock();
+  Board::resyncScreen();
 }
 
 int Store::clearPending() {
@@ -115,7 +119,7 @@ int Store::clearPending() {
   File d = LittleFS.open("/pending"); String names[60]; int k = 0;
   for (File f = d.openNextFile(); f && k < 60; f = d.openNextFile()) names[k++] = f.name();
   for (int i = 0; i < k; i++) if (LittleFS.remove("/pending/" + names[i])) n++;
-  unlock(); return n;
+  unlock(); Board::resyncScreen(); return n;
 }
 
 int Store::noClockCount() {

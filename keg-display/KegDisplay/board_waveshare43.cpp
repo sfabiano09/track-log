@@ -12,6 +12,7 @@
 // New-style ESP-IDF I2C driver. The display library uses it, and the old <driver/i2c.h> driver
 // cannot be linked alongside it (the board aborts at power-on with "i2c: CONFLICT!").
 #include <driver/i2c_master.h>
+#include <esp_lcd_panel_rgb.h>
 
 // (no "using namespace": the library class is also called Board)
 
@@ -30,6 +31,15 @@ bool Board::begin() {
 #endif
   if (!board->begin()) return false;
   return lvgl_port_init(board->getLCD(), board->getTouch());
+}
+
+// The RGB screen reads its picture from PSRAM continuously. When a flash write or a Wi-Fi burst
+// stalls PSRAM, the screen can lose its place and show the picture shifted ("drift") until it is
+// restarted. esp_lcd_rgb_panel_restart() restarts it at the start of the next frame, so it is invisible.
+void Board::resyncScreen() {
+  if (!board || !board->getLCD()) return;
+  esp_lcd_panel_handle_t h = board->getLCD()->getRefreshPanelHandle();
+  if (h) esp_lcd_rgb_panel_restart(h);
 }
 
 void Board::lvglLock() { lvgl_port_lock(-1); }

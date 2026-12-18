@@ -2,6 +2,7 @@
 #include "config.h"
 #include "measure.h"
 #include "cloud.h"
+#include "board.h"
 #include <lvgl.h>
 #include <time.h>
 #include <math.h>
@@ -335,6 +336,8 @@ void UI::showResult(const TestResult& r, const SavedPull& p) {
 }
 
 void UI::tick() {
+  // Safety net: re-align the screen every 3 s in case a shift slipped through (invisible when not needed).
+  static uint32_t resyncAt = 0; if (millis() - resyncAt > 3000) { resyncAt = millis(); Board::resyncScreen(); }
   static float live[MAX_CURVE_PTS];
   char buf[96];
   // Date and time: "FRI 12/18/26" and "12:15 PM"

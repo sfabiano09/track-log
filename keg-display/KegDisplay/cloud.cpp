@@ -2,6 +2,7 @@
 #include "config.h"
 #include "secrets.h"
 #include "store.h"
+#include "board.h"
 #include <WiFi.h>
 #include <WiFiMulti.h>
 #include <WiFiClientSecure.h>
@@ -108,7 +109,9 @@ static void task(void*) {
     if (!Store::nextPending(path, json)) { if (Store::noClockCount() == 0) setStatus("All uploaded"); vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
     if (!ensureLogin()) { vTaskDelay(pdMS_TO_TICKS(10000)); continue; }
     setStatus("Uploading");
-    if (upload(json, id)) {
+    bool up = upload(json, id);
+    Board::resyncScreen();                                       // the secure connection is a big Wi-Fi burst
+    if (up) {
       Store::markUploaded(path);
       xSemaphoreTake(mtx, portMAX_DELAY); lastId = id; xSemaphoreGive(mtx);
       setStatus("Uploaded");
