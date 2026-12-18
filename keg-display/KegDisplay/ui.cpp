@@ -186,12 +186,10 @@ void UI::begin() {
   lblPeak = label(scr, &lv_font_montserrat_20, C_TEXT, "Peak  --"); lv_obj_set_pos(lblPeak, 10, 124);
   lblVar  = label(scr, &lv_font_montserrat_20, C_TEXT, "Variation  --"); lv_obj_set_pos(lblVar, 200, 124);
   lblWin  = label(scr, &lv_font_montserrat_20, C_TEXT, "Window  --"); lv_obj_set_pos(lblWin, 420, 124);
-  lblWarn = label(scr, &lv_font_montserrat_14, C_RED, ""); lv_obj_set_width(lblWarn, 520); lv_obj_set_pos(lblWarn, 10, 152);
-  lblLive = label(scr, &lv_font_montserrat_14, C_MUTED, "Live  0"); lv_obj_set_pos(lblLive, 540, 152);
 
   // Chart
   chart = lv_chart_create(scr);
-  lv_obj_set_size(chart, 562, 290); lv_obj_set_pos(chart, 66, 178);
+  lv_obj_set_size(chart, 562, 316); lv_obj_set_pos(chart, 66, 154);
   lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
   lv_chart_set_div_line_count(chart, 5, 5);
   lv_obj_set_style_size(chart, 0, LV_PART_INDICATOR);            // lines only, no dots
@@ -208,12 +206,17 @@ void UI::begin() {
   lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 500);
 
   // Grip average box on the chart (lower middle, under the plateau)
-  lv_obj_t* box = card(scr); lv_obj_set_size(box, 230, 108); lv_obj_set_pos(box, 240, 350);
+  lv_obj_t* box = card(scr); lv_obj_set_size(box, 230, 128); lv_obj_set_pos(box, 240, 334);
   lv_obj_set_style_border_width(box, 2, 0); lv_obj_set_style_border_color(box, C_TEXT, 0);
   lv_obj_set_style_pad_all(box, 6, 0);
   lv_obj_t* cap = label(box, &lv_font_montserrat_14, C_MUTED, "GRIP AVERAGE"); lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 0);
-  lblAvg = label(box, &lv_font_montserrat_48, C_TEXT, "--"); lv_obj_align(lblAvg, LV_ALIGN_CENTER, 0, 4);
-  lblDelta = label(box, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_align(lblDelta, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lblAvg = label(box, &lv_font_montserrat_48, C_TEXT, "--"); lv_obj_align(lblAvg, LV_ALIGN_CENTER, 0, -6);
+  lblDelta = label(box, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_align(lblDelta, LV_ALIGN_BOTTOM_MID, 0, -18);
+  lblLive = label(box, &lv_font_montserrat_14, C_MUTED, "Live  0"); lv_obj_align(lblLive, LV_ALIGN_BOTTOM_MID, 0, 0);
+
+  // Warnings sit on the chart's top-left corner, on a white strip, only when there is one
+  lblWarn = label(scr, &lv_font_montserrat_14, C_RED, ""); lv_obj_set_pos(lblWarn, 76, 158);   // sized to its text, so it vanishes when empty
+  lv_obj_set_style_bg_color(lblWarn, C_CARD, 0); lv_obj_set_style_bg_opa(lblWarn, LV_OPA_80, 0);
 
   // Menu panel: the tools that used to be along the bottom
   pnlMenu = panel();
