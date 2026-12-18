@@ -21,7 +21,8 @@ using Store::S;
 #define C_AMBER  lv_color_hex(0xB45309)
 #define C_RED    lv_color_hex(0xB91C1C)
 
-static lv_obj_t *lblTrack, *lblClock, *ddLane, *ddLoc, *lblStatus;
+static lv_obj_t *lblTrack, *lblDate, *lblClock, *lblStatus, *pnlMenu;
+static lv_obj_t *btnLane[NUM_LANES], *btnLoc[NUM_LOCS];
 static lv_obj_t *chart; static lv_chart_series_t *serPrev, *serWin, *serCur;
 static lv_obj_t *lblAvg, *lblDelta, *lblPeak, *lblVar, *lblWin, *lblLive, *lblWarn;
 static lv_obj_t *pnlCheck, *lblChkVal, *lblChkMsg;
@@ -58,6 +59,17 @@ static lv_obj_t* button(lv_obj_t* parent, const char* text, lv_event_cb_t cb, bo
   lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
   return b;
 }
+// A big tap button that stays filled while picked (LV_STATE_CHECKED).
+static lv_obj_t* pick(lv_obj_t* parent, const char* text, lv_event_cb_t cb, int index) {
+  lv_obj_t* b = lv_btn_create(parent);
+  lv_obj_set_style_radius(b, 10, 0); lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_bg_color(b, C_CARD, 0); lv_obj_set_style_border_width(b, 2, 0); lv_obj_set_style_border_color(b, C_LINE, 0);
+  lv_obj_set_style_bg_color(b, C_BLUE, LV_STATE_CHECKED); lv_obj_set_style_border_color(b, C_BLUE, LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(b, C_TEXT, 0); lv_obj_set_style_text_color(b, lv_color_white(), LV_STATE_CHECKED);
+  lv_obj_t* l = lv_label_create(b); lv_label_set_text(l, text); lv_obj_set_style_text_font(l, &lv_font_montserrat_20, 0); lv_obj_center(l);
+  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void*)(intptr_t)index);
+  return b;
+}
 static lv_obj_t* dropdown(lv_obj_t* parent, const char* options, int sel, lv_event_cb_t cb) {
   lv_obj_t* d = lv_dropdown_create(parent);
   lv_dropdown_set_options(d, options); lv_dropdown_set_selected(d, sel);
@@ -77,11 +89,19 @@ static lv_obj_t* panel() {   // full-screen overlay, hidden until opened
 static String optionsOf(const char* const* items, int n) { String s; for (int i = 0; i < n; i++) { if (i) s += "\n"; s += items[i]; } return s; }
 
 // ---------- events ----------
-static void onLane(lv_event_t*) { S.lane = lv_dropdown_get_selected(ddLane); Store::saveSettings(); }
-static void onLoc(lv_event_t*) { S.loc = lv_dropdown_get_selected(ddLoc); Store::saveSettings(); }
+// Lane and location buttons: the picked one is filled blue.
+static void markPicked() {
+  for (int i = 0; i < NUM_LANES; i++) { if (i == S.lane) lv_obj_add_state(btnLane[i], LV_STATE_CHECKED); else lv_obj_clear_state(btnLane[i], LV_STATE_CHECKED); }
+  for (int i = 0; i < NUM_LOCS; i++)  { if (i == S.loc)  lv_obj_add_state(btnLoc[i],  LV_STATE_CHECKED); else lv_obj_clear_state(btnLoc[i],  LV_STATE_CHECKED); }
+}
+static void onLanePick(lv_event_t* e) { S.lane = (uint8_t)(intptr_t)lv_event_get_user_data(e); Store::saveSettings(); markPicked(); }
+static void onLocPick(lv_event_t* e)  { S.loc  = (uint8_t)(intptr_t)lv_event_get_user_data(e); Store::saveSettings(); markPicked(); }
+static void onMenuOpen(lv_event_t*)  { lv_obj_clear_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); }
+static void onMenuClose(lv_event_t*) { lv_obj_add_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); }
 static void onZero(lv_event_t*) { UI::toast(Meas::zeroNow() ? "Zeroed" : "Hold it still, then press Zero again"); }
+static void onMenuZero(lv_event_t* e) { lv_obj_add_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); onZero(e); }
 
-static void onCheckOpen(lv_event_t*) { Meas::setPaused(true); lv_obj_clear_flag(pnlCheck, LV_OBJ_FLAG_HIDDEN); }
+static void onCheckOpen(lv_event_t*) { Meas::setPaused(true); lv_obj_add_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); lv_obj_clear_flag(pnlCheck, LV_OBJ_FLAG_HIDDEN); }
 static void onCheckClose(lv_event_t*) { Meas::setPaused(false); lv_obj_add_flag(pnlCheck, LV_OBJ_FLAG_HIDDEN); }
 
 static void fillCompare() {
@@ -92,11 +112,11 @@ static void fillCompare() {
   s += "\n\nAverage  " + String((int)shown(m)) + "\nSpread (std dev)  +/- " + String(sd, 1);
   lv_label_set_text(lblCmp, s.c_str());
 }
-static void onCmpOpen(lv_event_t*) { fillCompare(); lv_obj_clear_flag(pnlCmp, LV_OBJ_FLAG_HIDDEN); }
+static void onCmpOpen(lv_event_t*) { lv_obj_add_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); fillCompare(); lv_obj_clear_flag(pnlCmp, LV_OBJ_FLAG_HIDDEN); }
 static void onCmpClose(lv_event_t*) { lv_obj_add_flag(pnlCmp, LV_OBJ_FLAG_HIDDEN); }
 static void onCmpClear(lv_event_t*) { nAvgs = 0; fillCompare(); }
 
-static void onSetOpen(lv_event_t*) { Meas::setPaused(true); lv_obj_clear_flag(pnlSet, LV_OBJ_FLAG_HIDDEN); }
+static void onSetOpen(lv_event_t*) { Meas::setPaused(true); lv_obj_add_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); lv_obj_clear_flag(pnlSet, LV_OBJ_FLAG_HIDDEN); }
 static void onSetClose(lv_event_t*) { Meas::setPaused(false); lv_obj_add_flag(pnlSet, LV_OBJ_FLAG_HIDDEN); }
 static void onTrack(lv_event_t*) {
   S.track = lv_dropdown_get_selected(ddTrack); Store::saveSettings();
@@ -137,29 +157,46 @@ void UI::begin() {
   lv_obj_set_style_bg_color(scr, C_BG, 0);
   lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-  // Top bar: track + date/time, Lane, Location, upload status
-  lv_obj_t* top = lv_obj_create(scr);
-  lv_obj_set_size(top, 800, 64); lv_obj_set_pos(top, 0, 0);
-  lv_obj_set_style_radius(top, 0, 0); lv_obj_set_style_border_width(top, 0, 0); lv_obj_set_style_bg_color(top, C_CARD, 0);
-  lv_obj_set_style_pad_all(top, 8, 0); lv_obj_clear_flag(top, LV_OBJ_FLAG_SCROLLABLE);
-  lblTrack = label(top, &lv_font_montserrat_20, C_TEXT, TRACKS[S.track].name); lv_obj_set_pos(lblTrack, 4, 0);
-  lblClock = label(top, &lv_font_montserrat_14, C_MUTED, "--"); lv_obj_set_pos(lblClock, 4, 26);
-  ddLane = dropdown(top, optionsOf(LANES, NUM_LANES).c_str(), S.lane, onLane);
-  lv_obj_set_width(ddLane, 110); lv_obj_set_pos(ddLane, 300, 0);
-  const char* locLabels[NUM_LOCS]; for (int i = 0; i < NUM_LOCS; i++) locLabels[i] = LOCS[i].label;
-  ddLoc = dropdown(top, optionsOf(locLabels, NUM_LOCS).c_str(), S.loc, onLoc);
-  lv_obj_set_width(ddLoc, 190); lv_obj_set_pos(ddLoc, 420, 0);
-  lblStatus = label(top, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_width(lblStatus, 160); lv_obj_set_pos(lblStatus, 620, 14);
+  // ---- Layout (Sam's sketch, Dec 18): track/date/time top left, lane buttons top middle,
+  // location buttons down the right side with Menu at the bottom, stats row over a big chart,
+  // grip average in a box on the chart.
+  lblTrack = label(scr, &lv_font_montserrat_28, C_TEXT, TRACKS[S.track].name); lv_obj_set_pos(lblTrack, 10, 4);
+  lblDate  = label(scr, &lv_font_montserrat_20, C_TEXT, "--"); lv_obj_set_pos(lblDate, 10, 40);
+  lblClock = label(scr, &lv_font_montserrat_20, C_TEXT, ""); lv_obj_set_pos(lblClock, 10, 66);
+  lblStatus = label(scr, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_width(lblStatus, 290); lv_obj_set_pos(lblStatus, 10, 94);
 
-  // Chart card
-  lv_obj_t* cc = card(scr); lv_obj_set_size(cc, 540, 340); lv_obj_set_pos(cc, 10, 72);
-  label(cc, &lv_font_montserrat_14, C_MUTED, "Force vs time   blue = this pull   gray = previous   orange = averaged");
-  chart = lv_chart_create(cc);
-  lv_obj_set_size(chart, 470, 280); lv_obj_set_pos(chart, 46, 24);
+  // Lane buttons: L 1 3 on top, R 2 4 underneath
+  static const int laneCol[NUM_LANES] = {0, 0, 1, 1, 2, 2}, laneRow[NUM_LANES] = {0, 1, 0, 1, 0, 1};
+  for (int i = 0; i < NUM_LANES; i++) {
+    lv_obj_t* b = pick(scr, LANES[i], onLanePick, i);
+    lv_obj_set_size(b, 76, 50); lv_obj_set_pos(b, 318 + laneCol[i] * 86, 6 + laneRow[i] * 58);
+    btnLane[i] = b;
+  }
+
+  // Location buttons down the right side, Menu at the bottom
+  for (int i = 0; i < NUM_LOCS; i++) {
+    lv_obj_t* b = pick(scr, LOCS[i].label, onLocPick, i);
+    lv_obj_set_size(b, 150, 50); lv_obj_set_pos(b, 642, 6 + i * 58);
+    btnLoc[i] = b;
+  }
+  lv_obj_t* b = button(scr, "Menu", onMenuOpen, true); lv_obj_set_size(b, 150, 50); lv_obj_set_pos(b, 642, 424);
+  markPicked();
+
+  // Stats row and messages
+  lblPeak = label(scr, &lv_font_montserrat_20, C_TEXT, "Peak  --"); lv_obj_set_pos(lblPeak, 10, 124);
+  lblVar  = label(scr, &lv_font_montserrat_20, C_TEXT, "Variation  --"); lv_obj_set_pos(lblVar, 200, 124);
+  lblWin  = label(scr, &lv_font_montserrat_20, C_TEXT, "Window  --"); lv_obj_set_pos(lblWin, 420, 124);
+  lblWarn = label(scr, &lv_font_montserrat_14, C_RED, ""); lv_obj_set_width(lblWarn, 520); lv_obj_set_pos(lblWarn, 10, 152);
+  lblLive = label(scr, &lv_font_montserrat_14, C_MUTED, "Live  0"); lv_obj_set_pos(lblLive, 540, 152);
+
+  // Chart
+  chart = lv_chart_create(scr);
+  lv_obj_set_size(chart, 562, 290); lv_obj_set_pos(chart, 66, 178);
   lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
   lv_chart_set_div_line_count(chart, 5, 5);
   lv_obj_set_style_size(chart, 0, LV_PART_INDICATOR);            // lines only, no dots
   lv_obj_set_style_line_width(chart, 3, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(chart, C_CARD, 0);
   lv_chart_set_axis_tick(chart, LV_CHART_AXIS_PRIMARY_Y, 6, 3, 5, 1, true, 60);
   serPrev = lv_chart_add_series(chart, C_PREV, LV_CHART_AXIS_PRIMARY_Y);
   serWin  = lv_chart_add_series(chart, C_ORANGE, LV_CHART_AXIS_PRIMARY_Y);
@@ -170,23 +207,22 @@ void UI::begin() {
   lv_chart_set_all_value(chart, serCur, LV_CHART_POINT_NONE);
   lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 500);
 
-  // Results card
-  lv_obj_t* rc = card(scr); lv_obj_set_size(rc, 230, 340); lv_obj_set_pos(rc, 560, 72);
-  label(rc, &lv_font_montserrat_14, C_MUTED, "GRIP AVERAGE");
-  lblAvg = label(rc, &lv_font_montserrat_48, C_TEXT, "--"); lv_obj_set_pos(lblAvg, 0, 22);
-  lblDelta = label(rc, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_pos(lblDelta, 0, 80);
-  lblPeak = label(rc, &lv_font_montserrat_20, C_TEXT, "Peak  --"); lv_obj_set_pos(lblPeak, 0, 120);
-  lblVar  = label(rc, &lv_font_montserrat_20, C_TEXT, "Variation  --"); lv_obj_set_pos(lblVar, 0, 156);
-  lblWin  = label(rc, &lv_font_montserrat_20, C_TEXT, "Window  --"); lv_obj_set_pos(lblWin, 0, 192);
-  lblLive = label(rc, &lv_font_montserrat_14, C_MUTED, "Live  0"); lv_obj_set_pos(lblLive, 0, 240);
-  lblWarn = label(rc, &lv_font_montserrat_14, C_RED, ""); lv_obj_set_width(lblWarn, 206); lv_obj_set_pos(lblWarn, 0, 266);
+  // Grip average box on the chart (lower middle, under the plateau)
+  lv_obj_t* box = card(scr); lv_obj_set_size(box, 230, 108); lv_obj_set_pos(box, 240, 350);
+  lv_obj_set_style_border_width(box, 2, 0); lv_obj_set_style_border_color(box, C_TEXT, 0);
+  lv_obj_set_style_pad_all(box, 6, 0);
+  lv_obj_t* cap = label(box, &lv_font_montserrat_14, C_MUTED, "GRIP AVERAGE"); lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, 0);
+  lblAvg = label(box, &lv_font_montserrat_48, C_TEXT, "--"); lv_obj_align(lblAvg, LV_ALIGN_CENTER, 0, 4);
+  lblDelta = label(box, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_align(lblDelta, LV_ALIGN_BOTTOM_MID, 0, 0);
 
-  // Bottom buttons
-  lv_obj_t* b;
-  b = button(scr, "Zero", onZero);         lv_obj_set_width(b, 180); lv_obj_set_pos(b, 10, 420);
-  b = button(scr, "Check", onCheckOpen);   lv_obj_set_width(b, 180); lv_obj_set_pos(b, 205, 420);
-  b = button(scr, "Compare", onCmpOpen);   lv_obj_set_width(b, 180); lv_obj_set_pos(b, 400, 420);
-  b = button(scr, "Settings", onSetOpen);  lv_obj_set_width(b, 195); lv_obj_set_pos(b, 595, 420);
+  // Menu panel: the tools that used to be along the bottom
+  pnlMenu = panel();
+  label(pnlMenu, &lv_font_montserrat_28, C_TEXT, "Menu");
+  b = button(pnlMenu, "Zero", onMenuZero);      lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 0, 60);
+  b = button(pnlMenu, "Daily check", onCheckOpen); lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 390, 60);
+  b = button(pnlMenu, "Compare", onCmpOpen);   lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 0, 150);
+  b = button(pnlMenu, "Settings", onSetOpen);  lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 390, 150);
+  b = button(pnlMenu, "Close", onMenuClose, true); lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
   // Check panel: stand the tester on end and compare with the reference
   pnlCheck = panel();
@@ -298,16 +334,17 @@ void UI::showResult(const TestResult& r, const SavedPull& p) {
 void UI::tick() {
   static float live[MAX_CURVE_PTS];
   char buf[96];
-  // Clock: "Sat 3/14/2027  2:41:07 PM"
+  // Date and time: "FRI 12/18/26" and "12:15 PM"
   time_t now = time(nullptr);
   if (Cloud::clockSet()) {
     struct tm t; localtime_r(&now, &t);
-    static const char* D[] = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+    static const char* D[] = {"SUN","MON","TUE","WED","THU","FRI","SAT"};
     int h = t.tm_hour % 12; if (h == 0) h = 12;
-    snprintf(buf, sizeof buf, "%s %d/%d/%d   %d:%02d:%02d %s", D[t.tm_wday], t.tm_mon + 1, t.tm_mday, t.tm_year + 1900,
-             h, t.tm_min, t.tm_sec, t.tm_hour < 12 ? "AM" : "PM");
+    snprintf(buf, sizeof buf, "%s %d/%d/%02d", D[t.tm_wday], t.tm_mon + 1, t.tm_mday, t.tm_year % 100);
+    lv_label_set_text(lblDate, buf);
+    snprintf(buf, sizeof buf, "%d:%02d %s", h, t.tm_min, t.tm_hour < 12 ? "AM" : "PM");
     lv_label_set_text(lblClock, buf);
-  } else lv_label_set_text(lblClock, "Clock not set (needs Wi-Fi)");
+  } else { lv_label_set_text(lblDate, "Clock not set"); lv_label_set_text(lblClock, "(needs Wi-Fi)"); }
 
   // Upload status
   static int pending = 0; static uint32_t countedAt = 0;   // counting files is slow-ish: every 2 s

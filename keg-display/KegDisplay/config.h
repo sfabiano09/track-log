@@ -51,7 +51,8 @@ static const int NUM_LANES = 6;
 // code = the Track Log Live field the pull fills; label = what the button shows
 struct Loc { const char* code; const char* label; };
 static const Loc LOCS[] = {
-  {"slKeg", "Starting line"}, {"k10", "10 ft"}, {"k60", "60 ft"},
+  {"slKeg", "Behind line"}, {"k10", "10 ft"}, {"k60", "60 ft"},
   {"k80", "80 ft"}, {"k125", "125 ft"}, {"k330", "330 ft"},
+  {"other", "Other"},          // saved and uploaded, but Add KEG has no field for it
 };
-static const int NUM_LOCS = 6;
+static const int NUM_LOCS = 7;
