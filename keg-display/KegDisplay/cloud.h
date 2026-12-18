@@ -8,5 +8,6 @@ namespace Cloud {
   bool wifiUp();
   bool clockSet();
   String status();                  // short text for the screen, e.g. "Uploaded" / "No Wi-Fi" / "Login failed"
+  String lastError();               // why the last sign-in/upload failed (code and Firebase message), "" if none
   String lastUploadedId();          // id of the most recent pull that reached Firebase
 }

@@ -230,7 +230,7 @@ void UI::begin() {
   lv_obj_set_width(b, 300); lv_obj_set_pos(b, 320, 182);
   lblCal = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Lay the tester flat, press Step 1. Stand it on end, press Step 2.");
   lv_obj_set_width(lblCal, 760); lv_obj_set_pos(lblCal, 0, 244);
-  lblNet = label(pnlSet, &lv_font_montserrat_20, C_MUTED, ""); lv_obj_set_width(lblNet, 520); lv_obj_set_pos(lblNet, 0, 300);
+  lblNet = label(pnlSet, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_width(lblNet, 760); lv_obj_set_pos(lblNet, 0, 300);
   b = button(pnlSet, "Delete waiting pulls", onClearPending); lv_obj_set_width(b, 300); lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 0, 0);
   b = button(pnlSet, "Done", onSetClose, true); lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
@@ -335,9 +335,10 @@ void UI::tick() {
   }
   // Settings panel network line
   if (!lv_obj_has_flag(pnlSet, LV_OBJ_FLAG_HIDDEN)) {
-    snprintf(buf, sizeof buf, "Wi-Fi: %s    Upload: %s    Waiting: %d", Cloud::wifiUp() ? "connected" : "not connected",
-             Cloud::status().c_str(), pending);
-    lv_label_set_text(lblNet, buf);
+    String net = String("Wi-Fi: ") + (Cloud::wifiUp() ? "connected" : "not connected") + "    Upload: " + Cloud::status()
+               + "    Waiting: " + String(pending);
+    String err = Cloud::lastError(); if (err.length()) net += "\nLast error: " + err;
+    lv_label_set_text(lblNet, net.c_str());
   }
   if (Meas::takeBumped()) {                    // a bump while moving the tester: put the last pull back
     if (haveShown) drawCurves(lastShown.curve, lastShown.nCurve, &lastShown);

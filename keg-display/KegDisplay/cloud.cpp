@@ -14,12 +14,13 @@
 static WiFiMulti wifi;
 static String idToken; static uint32_t tokenAtMs = 0;
 static volatile bool wifiOk = false, timeStarted = false;
-static String statusText = "Starting", lastId;
+static String statusText = "Starting", lastId, lastErr;
 static SemaphoreHandle_t mtx;   // guards statusText and lastId (Strings must not be copied inside a critical section)
 static char tzNow[40] = TZ_E;
 
 static void setStatus(const String& s) { xSemaphoreTake(mtx, portMAX_DELAY); statusText = s; xSemaphoreGive(mtx); }
 String Cloud::status() { xSemaphoreTake(mtx, portMAX_DELAY); String s = statusText; xSemaphoreGive(mtx); return s; }
+String Cloud::lastError() { xSemaphoreTake(mtx, portMAX_DELAY); String s = lastErr; xSemaphoreGive(mtx); return s; }
 String Cloud::lastUploadedId() { xSemaphoreTake(mtx, portMAX_DELAY); String s = lastId; xSemaphoreGive(mtx); return s; }
 bool Cloud::wifiUp() { return wifiOk; }
 bool Cloud::clockSet() { return time(nullptr) > 1700000000; }
@@ -40,13 +41,22 @@ static int post(const String& url, const String& body, String& resp, const Strin
   return code;
 }
 
+// Remembers why the last sign-in or upload failed: the HTTP code and Firebase's own message.
+static void noteError(const char* what, int code, const String& resp) {
+  String msg;
+  if (code < 0) msg = HTTPClient::errorToString(code) + " (heap " + String(ESP.getFreeHeap() / 1024) + " KB)";
+  else { JsonDocument e; if (!deserializeJson(e, resp)) msg = e["error"]["message"].as<String>(); if (msg.isEmpty() || msg == "null") msg = resp.substring(0, 80); }
+  String s = String(what) + " " + String(code) + ": " + msg;
+  xSemaphoreTake(mtx, portMAX_DELAY); lastErr = s; xSemaphoreGive(mtx);
+}
+
 // Signs in as the display's own Firebase user. Tokens last an hour; renew after 50 minutes.
 static bool ensureLogin() {
   if (idToken.length() && millis() - tokenAtMs < 50UL * 60 * 1000) return true;
   JsonDocument req; req["email"] = FB_EMAIL; req["password"] = FB_PASSWORD; req["returnSecureToken"] = true;
   String body, resp; serializeJson(req, body);
   int code = post(String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FB_API_KEY, body, resp);
-  if (code != 200) { idToken = ""; setStatus(code == 400 ? "Login failed" : "Sign-in error"); return false; }
+  if (code != 200) { idToken = ""; noteError("Sign-in", code, resp); setStatus((code == 400 ? "Login failed " : "Sign-in error ") + String(code)); return false; }
   JsonDocument r; deserializeJson(r, resp);
   idToken = r["idToken"].as<String>(); tokenAtMs = millis();
   return idToken.length() > 0;
@@ -80,6 +90,7 @@ static bool upload(const String& json, String& idOut) {
   int code = post(String("https://firestore.googleapis.com/v1/projects/") + FB_PROJECT + "/databases/(default)/documents:commit", body, resp, idToken);
   if (code == 200) return true;
   if (code == 401 || code == 403) idToken = "";                // sign in again next time
+  noteError("Upload", code, resp);
   setStatus(code == 403 ? "Upload refused" : "Upload error " + String(code));
   return false;
 }
