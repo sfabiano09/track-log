@@ -10,7 +10,7 @@
 #define DEVICE_NAME  "keg-1"
 
 // ---------- Calibration (same counts the DFI2 shows) ----------
-#define CAL_REFERENCE    4570.0f  // DFI2 reading with the tester standing on end
+#define CAL_REFERENCE    4565.0f  // DFI2 reading with the tester standing on end
 #define CHECK_TOLERANCE  20.0f    // daily check passes within +/- this
 #define AUTOZERO_WINDOW  200.0f   // auto-zero only accepted within this of the calibrated zero
 
