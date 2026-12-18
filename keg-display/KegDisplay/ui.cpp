@@ -310,7 +310,7 @@ void UI::tick() {
   static int pending = 0; static uint32_t countedAt = 0;   // counting files is slow-ish: every 2 s
   if (millis() - countedAt > 2000) { pending = Store::pendingCount(); countedAt = millis(); }
   String st = Cloud::status();
-  if (pending > 0) st = String(pending) + " waiting · " + st;
+  if (pending > 0) st = String(pending) + " waiting - " + st;
   lv_label_set_text(lblStatus, st.c_str());
   lv_obj_set_style_text_color(lblStatus, pending == 0 && Cloud::wifiUp() ? C_GREEN : C_AMBER, 0);
 

@@ -9,7 +9,7 @@ struct TestResult {
   bool  ok;              // false = no usable plateau (problem says why)
   const char* problem;   // "" when ok
   float avg;             // grip average over the averaging window
-  float peak;            // breakaway peak (highest force)
+  float peak;            // breakaway peak (highest force in the first 1.5 s)
   float variation;       // standard deviation inside the window
   float winStart, winEnd;// averaging window, seconds from the start of the pull
   float duration;        // seconds from start to back-home
