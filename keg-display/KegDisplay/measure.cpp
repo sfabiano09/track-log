@@ -17,7 +17,7 @@ static const int CURVE_PER = RATE / CURVE_RATE_HZ;
 
 static SemaphoreHandle_t mtx;
 static volatile bool paused = false, recordingNow = false, sensorGood = false, haveResult = false;
-// Not armed until the force has rested near zero for half a second: after power-on, after the
+// Not armed until the force has rested (below END_THRESHOLD) for half a second: after power-on, after the
 // Check/Settings screens, and after an over-long "pull" (tester stood on end or handled).
 static volatile bool armed = false, tooLong = false;
 static uint32_t ignoreUntil = 0;   // the return stroke after a pull is not a pull
@@ -73,7 +73,7 @@ static void task(void*) {
 
       pre[prePos] = f; prePos = (prePos + 1) % PRE_N;
       if (!armed) {
-        quietMs = fabsf(f) < END_THRESHOLD ? quietMs + 1000 / RATE : 0;
+        quietMs = f < END_THRESHOLD ? quietMs + 1000 / RATE : 0;   // resting: below the end level (lifted reads below 0, that counts)
         if (quietMs >= 500 && (int32_t)(millis() - ignoreUntil) >= 0) armed = true;
         above = 0; continue;
       }
