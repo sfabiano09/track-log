@@ -155,12 +155,12 @@ void UI::begin() {
   lv_obj_t* cc = card(scr); lv_obj_set_size(cc, 540, 340); lv_obj_set_pos(cc, 10, 72);
   label(cc, &lv_font_montserrat_14, C_MUTED, "Force vs time   blue = this pull   gray = previous   orange = averaged");
   chart = lv_chart_create(cc);
-  lv_obj_set_size(chart, 490, 280); lv_obj_set_pos(chart, 26, 24);
+  lv_obj_set_size(chart, 470, 280); lv_obj_set_pos(chart, 46, 24);
   lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
   lv_chart_set_div_line_count(chart, 5, 5);
   lv_obj_set_style_size(chart, 0, LV_PART_INDICATOR);            // lines only, no dots
   lv_obj_set_style_line_width(chart, 3, LV_PART_ITEMS);
-  lv_chart_set_axis_tick(chart, LV_CHART_AXIS_PRIMARY_Y, 6, 3, 5, 1, true, 40);
+  lv_chart_set_axis_tick(chart, LV_CHART_AXIS_PRIMARY_Y, 6, 3, 5, 1, true, 60);
   serPrev = lv_chart_add_series(chart, C_PREV, LV_CHART_AXIS_PRIMARY_Y);
   serWin  = lv_chart_add_series(chart, C_ORANGE, LV_CHART_AXIS_PRIMARY_Y);
   serCur  = lv_chart_add_series(chart, C_BLUE, LV_CHART_AXIS_PRIMARY_Y);
@@ -335,7 +335,7 @@ void UI::tick() {
              Cloud::status().c_str(), pending);
     lv_label_set_text(lblNet, buf);
   }
-  if (Meas::takeTooLong()) UI::toast("Ignored: over 8 s, not a pull (not saved)");
+  if (Meas::takeTooLong()) UI::toast("Ignored: over 12 s, not a pull (not saved)");
   if (clearArmedUntil && millis() > clearArmedUntil) clearArmedUntil = 0;
   if (toastUntil && millis() > toastUntil) { lv_obj_add_flag(lblToast, LV_OBJ_FLAG_HIDDEN); toastUntil = 0; }
 }

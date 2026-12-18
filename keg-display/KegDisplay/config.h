@@ -21,7 +21,8 @@
 #define END_THRESHOLD      100.0f // force below this (after the pull) means "back home"
 #define END_HOLD_MS        150    // ...for this long
 #define PRE_TRIGGER_MS     300    // keep this much before the start
-#define MAX_TEST_MS        8000   // longest pull recorded
+#define MAX_TEST_MS       12000   // longest pull recorded (forward stroke is about 6-7 s)
+#define RETURN_IGNORE_MS   5000   // after a pull ends, ignore the motor's return stroke for this long
 #define DEFAULT_SETTLE_MS  400    // skip this long after the breakaway peak
 #define END_TRIM_MS        200    // skip this long before the drop-off
 #define DROP_FRACTION      0.6f   // the drop-off starts where force falls below 60% of the plateau

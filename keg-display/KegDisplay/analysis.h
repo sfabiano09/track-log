@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#define MAX_CURVE_PTS 200   // 8 s at 25 points per second
+#define MAX_CURVE_PTS 300   // 12 s at 25 points per second
 
 struct TestResult {
   bool  ok;              // false = no usable plateau (problem says why)

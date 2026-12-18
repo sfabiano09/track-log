@@ -20,6 +20,7 @@ static volatile bool paused = false, recordingNow = false, sensorGood = false, h
 // Not armed until the force has rested near zero for half a second: after power-on, after the
 // Check/Settings screens, and after an over-long "pull" (tester stood on end or handled).
 static volatile bool armed = false, tooLong = false;
+static uint32_t ignoreUntil = 0;   // the return stroke after a pull is not a pull
 static volatile float liveVal = 0, absVal = 0;
 static volatile uint32_t lastReadMs = 0;
 
@@ -73,7 +74,7 @@ static void task(void*) {
       pre[prePos] = f; prePos = (prePos + 1) % PRE_N;
       if (!armed) {
         quietMs = fabsf(f) < END_THRESHOLD ? quietMs + 1000 / RATE : 0;
-        if (quietMs >= 500) armed = true;
+        if (quietMs >= 500 && (int32_t)(millis() - ignoreUntil) >= 0) armed = true;
         above = 0; continue;
       }
       above = f > START_THRESHOLD ? above + 1 : 0;
@@ -99,6 +100,7 @@ static void task(void*) {
     if (belowMs >= END_HOLD_MS) {                             // back home: a real pull
       recordingNow = false; above = 0;
       finishPull();
+      armed = false; quietMs = 0; ignoreUntil = millis() + RETURN_IGNORE_MS;
     } else if (recN >= REC_MAX) {                             // longer than any motor run: not a pull
       recordingNow = false; above = 0; armed = false; quietMs = 0; tooLong = true;
     }
