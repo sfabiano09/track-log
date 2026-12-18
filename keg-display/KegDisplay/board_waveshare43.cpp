@@ -21,6 +21,10 @@ static const int I2C_TIMEOUT_MS = 20;
 bool Board::begin() {
   board = new esp_panel::board::Board();
   board->init();
+  // Bigger RGB bounce buffer (library default is width x 10): fewer glitch lines when flash
+  // writes or Wi-Fi briefly hold up PSRAM. See the library's Arduino FAQ, "screen drift".
+  auto bus = static_cast<esp_panel::drivers::BusRGB*>(board->getLCD()->getBus());
+  bus->configRGB_BounceBufferSize(800 * 20);
 #if LVGL_PORT_AVOID_TEARING_MODE
   board->getLCD()->configFrameBufferNumber(LVGL_PORT_DISP_BUFFER_NUM);
 #endif
