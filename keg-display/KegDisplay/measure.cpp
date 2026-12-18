@@ -6,6 +6,7 @@
 #include <math.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <esp_heap_caps.h>
 
 using Store::S;
 
@@ -28,7 +29,7 @@ static bool inited = false; static uint32_t lastTryMs = 0;   // amplifier set up
 static int32_t statRaw[STAT_N]; static int statPos = 0, statCount = 0;  // recent raw readings
 static float workingZero = 0;                               // raw value treated as zero (auto-zero)
 static float pre[PRE_N]; static int prePos = 0;             // force just before a pull starts
-static float rec[REC_MAX]; static int recN = 0, recStart = 0;
+static float* rec = nullptr; static int recN = 0, recStart = 0;   // REC_MAX floats, in PSRAM (keeps internal RAM free for Wi-Fi/TLS)
 static float curveLive[MAX_CURVE_PTS]; static volatile int curveN = 0;
 static TestResult result;
 
@@ -124,6 +125,8 @@ static void task(void*) {
 bool Meas::begin() {
   mtx = xSemaphoreCreateMutex();
   workingZero = S.calZeroRaw;
+  rec = (float*)heap_caps_malloc(REC_MAX * sizeof(float), MALLOC_CAP_SPIRAM);
+  if (!rec) rec = (float*)malloc(REC_MAX * sizeof(float));
   inited = NAU7802::begin(); lastTryMs = millis(); lastReadMs = millis();
   // The task starts either way: if the amplifier isn't answering it keeps trying.
   xTaskCreatePinnedToCore(task, "meas", 8192, nullptr, 5, nullptr, 0);   // core 0, above Wi-Fi housekeeping

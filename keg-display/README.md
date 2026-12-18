@@ -65,6 +65,9 @@ through each one with you; this is the reference copy.
    copy `lvgl_v8_port.h`, `lvgl_v8_port.cpp` and `esp_panel_board_supported_conf.h` into the
    `KegDisplay` folder. In `esp_panel_board_supported_conf.h`, set `ESP_PANEL_BOARD_DEFAULT_USE_SUPPORTED`
    to `1` and remove the `//` in front of `#define BOARD_WAVESHARE_ESP32_S3_TOUCH_LCD_4_3`.
+   In `lvgl_v8_port.h`, put `//` in front of the `LVGL_PORT_BUFFER_MALLOC_CAPS ... (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)`
+   line and remove the `//` from the `(MALLOC_CAP_SPIRAM)` line below it (frees internal RAM so the upload's
+   secure connection works).
 6. **Passwords:** copy `secrets.example.h` to `secrets.h` and fill in your phone hotspot name and password,
    and the KEG Firebase login (next section).
 7. **Board settings** (Tools menu): Board **ESP32S3 Dev Module**, Flash Size **8MB**, PSRAM **OPI PSRAM**,
