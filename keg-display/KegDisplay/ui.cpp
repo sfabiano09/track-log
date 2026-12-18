@@ -320,7 +320,8 @@ void UI::tick() {
   // Live number and the curve drawing as the pull happens
   snprintf(buf, sizeof buf, "Live  %d%s", (int)shown(Meas::live()), Meas::sensorOk() ? "" : "   (no sensor)");
   lv_label_set_text(lblLive, buf);
-  if (noSensor || !Meas::sensorOk()) lv_label_set_text(lblWarn, "Amplifier not answering. Check the 4 I2C wires (Wiring tab), then restart.");
+  if (Meas::sensorOk()) noSensor = false;
+  if (noSensor || !Meas::sensorOk()) lv_label_set_text(lblWarn, "Amplifier not answering: retrying. If it stays, check the 4 I2C wires.");
   else if (!S.calibrated) lv_label_set_text(lblWarn, "Not calibrated yet: open Settings > Calibrate.");
   if (Meas::recording()) { int n = Meas::liveCurve(live, MAX_CURVE_PTS); drawCurves(live, n, nullptr); }
 

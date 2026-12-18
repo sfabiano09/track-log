@@ -23,6 +23,7 @@ static volatile bool armed = false, tooLong = false, bumped = false;
 static uint32_t ignoreUntil = 0;   // the return stroke after a pull is not a pull
 static volatile float liveVal = 0, absVal = 0;
 static volatile uint32_t lastReadMs = 0;
+static bool inited = false; static uint32_t lastTryMs = 0;   // amplifier set up; when we last tried
 
 static int32_t statRaw[STAT_N]; static int statPos = 0, statCount = 0;  // recent raw readings
 static float workingZero = 0;                               // raw value treated as zero (auto-zero)
@@ -50,6 +51,17 @@ static void task(void*) {
   int above = 0, belowMs = 0, quietMs = 0; bool afterPeak = false; float peak = 0;
   for (;;) {
     int32_t raw;
+    if (!inited || millis() - lastReadMs > 1000) {
+      // Amplifier lost (loose wire, or it reset after a power blip): set it up again once a second.
+      sensorGood = false;
+      if (recordingNow) { recordingNow = false; above = 0; armed = false; quietMs = 0; }
+      if (millis() - lastTryMs >= 1000) {
+        lastTryMs = millis();
+        inited = NAU7802::begin();
+        if (inited) { lastReadMs = millis(); statCount = 0; armed = false; quietMs = 0; }
+      }
+      if (!inited) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+    }
     if (!NAU7802::available() || !NAU7802::read(raw)) {
       if (millis() - lastReadMs > 500) sensorGood = false;
       vTaskDelay(1); continue;
@@ -112,9 +124,10 @@ static void task(void*) {
 bool Meas::begin() {
   mtx = xSemaphoreCreateMutex();
   workingZero = S.calZeroRaw;
-  if (!NAU7802::begin()) return false;
+  inited = NAU7802::begin(); lastTryMs = millis(); lastReadMs = millis();
+  // The task starts either way: if the amplifier isn't answering it keeps trying.
   xTaskCreatePinnedToCore(task, "meas", 8192, nullptr, 5, nullptr, 0);   // core 0, above Wi-Fi housekeeping
-  return true;
+  return inited;
 }
 
 bool  Meas::sensorOk() { return sensorGood; }
