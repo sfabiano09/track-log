@@ -16,7 +16,7 @@ and the DFI2 can be plugged back in at any time.
 - **Each pull:** press the tester's green button as usual. The display spots the pull by itself,
   draws the curve, and shows grip average, breakaway peak, variation and the averaging window.
 - **Auto-zero** just before each pull (can be turned off), with the zero reading saved for drift checks.
-- **Check:** stand the tester on end; green if it reads 4555 +/- 20.
+- **Check:** stand the tester on end; green if it reads 4570 +/- 20.
 - **Compare:** average and spread of the last 10 pulls (for the side-by-side with the DFI2).
 - **Saved on the display first**, then uploaded over the phone hotspot. If there's no signal, pulls wait
   and upload later. The last 300 uploaded pulls also stay on the display as a backup.
@@ -31,7 +31,7 @@ field it fills: `slKeg`, `k10`, `k60`, `k80`, `k125`, `k330`), `avg`, `peak`, `v
 | File | What it is |
 |---|---|
 | `KegDisplay.ino` | Main program: starts everything, saves each pull |
-| `config.h` | Settings you might change (reference 4555, thresholds) and the pick lists |
+| `config.h` | Settings you might change (reference 4570, thresholds) and the pick lists |
 | `secrets.example.h` | Copy to `secrets.h` and fill in Wi-Fi and Firebase passwords (never uploaded to GitHub) |
 | `measure.*` | Reads the load cell 320 times a second and spots each pull |
 | `analysis.*` | Works out peak, averaging window, grip average and variation |
@@ -74,7 +74,7 @@ through each one with you; this is the reference copy.
 9. **First run checks:** the screen shows the main page. "Live" changes when you press on the load cell
    bracket. If it says "Amplifier not answering", recheck the I2C wires (Wiring tab).
 10. **Calibrate:** Settings > lay the tester flat > **Step 1**. Stand it on end, let it settle > **Step 2**.
-    Then Check should read about 4555.
+    Then Check should read about 4570.
 11. **Side-by-side:** 5 pulls with the DFI2, 5 with the display, 5 and 5 again, on fresh spots close together.
     Use Compare to read the display's average and spread.
 
@@ -115,5 +115,5 @@ service cloud.firestore {
   are dated automatically once it connects. If the board can't keep time while off, a small clock module
   can be added later.
 - **Security:** uploads use HTTPS without checking the server certificate, to keep setup simple.
-- **Units:** the display shows the same counts as the DFI2 (it is calibrated to the DFI2's 4555 on-end reading).
+- **Units:** the display shows the same counts as the DFI2 (it is calibrated to the DFI2's 4570 on-end reading).
 - **Breakaway peak** reads somewhat higher than the DFI2's PEAK, because the DFI2 smooths quick spikes.
