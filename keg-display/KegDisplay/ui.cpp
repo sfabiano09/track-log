@@ -267,8 +267,11 @@ static void drawCurves(const float* cur, int nCur, const TestResult* r) {
   lv_chart_refresh(chart);
 }
 
+static TestResult lastShown; static bool haveShown = false;
+
 void UI::showResult(const TestResult& r, const SavedPull& p) {
   drawCurves(r.curve, r.nCurve, &r);
+  lastShown = r; haveShown = true;
   char buf[64];
   if (r.ok) {
     snprintf(buf, sizeof buf, "%d", (int)shown(r.avg)); lv_label_set_text(lblAvg, buf);
@@ -335,7 +338,14 @@ void UI::tick() {
              Cloud::status().c_str(), pending);
     lv_label_set_text(lblNet, buf);
   }
-  if (Meas::takeTooLong()) UI::toast("Ignored: over 12 s, not a pull (not saved)");
+  if (Meas::takeBumped()) {                    // a bump while moving the tester: put the last pull back
+    if (haveShown) drawCurves(lastShown.curve, lastShown.nCurve, &lastShown);
+    else drawCurves(nullptr, 0, nullptr);
+  }
+  if (Meas::takeTooLong()) {
+    UI::toast("Ignored: over 12 s, not a pull (not saved)");
+    if (haveShown) drawCurves(lastShown.curve, lastShown.nCurve, &lastShown);
+  }
   if (clearArmedUntil && millis() > clearArmedUntil) clearArmedUntil = 0;
   if (toastUntil && millis() > toastUntil) { lv_obj_add_flag(lblToast, LV_OBJ_FLAG_HIDDEN); toastUntil = 0; }
 }

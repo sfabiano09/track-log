@@ -22,6 +22,8 @@
 #define END_HOLD_MS        150    // ...for this long
 #define PRE_TRIGGER_MS     300    // keep this much before the start
 #define MAX_TEST_MS       12000   // longest pull recorded (forward stroke is about 6-7 s)
+#define START_HOLD_MS        60   // force must stay above START_THRESHOLD this long to start a pull
+#define MIN_PULL_MS        3000   // shorter than this = a bump while moving the tester, ignored (real pulls are about 6.5 s)
 #define RETURN_IGNORE_MS   5000   // after a pull ends, ignore the motor's return stroke for this long
 #define DEFAULT_SETTLE_MS  400    // skip this long after the breakaway peak
 #define END_TRIM_MS        200    // skip this long before the drop-off

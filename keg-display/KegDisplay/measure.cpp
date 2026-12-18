@@ -19,7 +19,7 @@ static SemaphoreHandle_t mtx;
 static volatile bool paused = false, recordingNow = false, sensorGood = false, haveResult = false;
 // Not armed until the force has rested (below END_THRESHOLD) for half a second: after power-on, after the
 // Check/Settings screens, and after an over-long "pull" (tester stood on end or handled).
-static volatile bool armed = false, tooLong = false;
+static volatile bool armed = false, tooLong = false, bumped = false;
 static uint32_t ignoreUntil = 0;   // the return stroke after a pull is not a pull
 static volatile float liveVal = 0, absVal = 0;
 static volatile uint32_t lastReadMs = 0;
@@ -78,10 +78,10 @@ static void task(void*) {
         above = 0; continue;
       }
       above = f > START_THRESHOLD ? above + 1 : 0;
-      if (above >= 3) {                                       // a pull has started
+      if (above >= START_HOLD_MS * RATE / 1000) {              // a pull has started
         recN = 0;
         for (int i = 0; i < PRE_N; i++) rec[recN++] = pre[(prePos + i) % PRE_N];
-        recStart = recN - 3; curveN = 0; peak = f; afterPeak = false; belowMs = 0;
+        recStart = recN - above < 0 ? 0 : recN - above; curveN = 0; peak = f; afterPeak = false; belowMs = 0;
         recordingNow = true;
       }
       continue;
@@ -97,7 +97,9 @@ static void task(void*) {
       curveLive[curveN] = s / CURVE_PER; curveN = curveN + 1;
     }
     belowMs = (afterPeak && f < END_THRESHOLD) ? belowMs + 1000 / RATE : 0;
-    if (belowMs >= END_HOLD_MS) {                             // back home: a real pull
+    if (belowMs >= END_HOLD_MS && (recN - recStart) < MIN_PULL_MS * RATE / 1000) {   // a bump, not a pull
+      recordingNow = false; above = 0; armed = false; quietMs = 0; bumped = true;
+    } else if (belowMs >= END_HOLD_MS) {                      // back home: a real pull
       recordingNow = false; above = 0;
       finishPull();
       armed = false; quietMs = 0; ignoreUntil = millis() + RETURN_IGNORE_MS;
@@ -120,6 +122,7 @@ float Meas::live() { return liveVal; }
 float Meas::absolute() { return absVal; }
 bool  Meas::recording() { return recordingNow; }
 void  Meas::setPaused(bool p) { paused = p; if (!p) armed = false; }
+bool  Meas::takeBumped() { if (!bumped) return false; bumped = false; return true; }
 bool  Meas::takeTooLong() { if (!tooLong) return false; tooLong = false; return true; }
 
 bool Meas::steady(float& mean) {
