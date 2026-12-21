@@ -7,7 +7,7 @@
 // ---------- Firebase: same project as Track Log Live (these two values are public) ----------
 #define FB_API_KEY   "AIzaSyDwOMi5iZjscZZf27CEwoX5ADFpoadrt3w"
 #define FB_PROJECT   "tasca-racing-track-log"
-#define DEVICE_NAME  "keg-1"
+#define DEVICE_NAME  "keg"     // (unused: each display picks KEG 1-4 in Settings)
 
 // ---------- Calibration (same counts the DFI2 shows) ----------
 #define CAL_REFERENCE    4565.0f  // default on-end target (each tester's own target is set in Settings)

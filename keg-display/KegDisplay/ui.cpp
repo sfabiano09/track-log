@@ -29,7 +29,7 @@ static lv_obj_t *lblAvg, *lblDelta, *lblPeak, *lblVar, *lblWin, *lblLive, *lblWa
 static lv_obj_t *pnlCheck, *lblChkVal, *lblChkMsg;
 static lv_obj_t *pnlCmp, *lblCmp;
 static lv_obj_t *pnlRec, *lstRec, *lblRecMsg, *btnRecDel, *btnRecUp;
-static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet, *btnStep2, *lblRef;
+static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet, *btnStep2, *lblRef, *ddKeg;
 static lv_obj_t *lblToast; static uint32_t toastUntil = 0;
 static bool noSensor = false;
 
@@ -125,6 +125,7 @@ static void onTrack(lv_event_t*) {
   Cloud::setTimeZone(TRACKS[S.track].tz);
   lv_label_set_text(lblTrack, TRACKS[S.track].name);
 }
+static void onKeg(lv_event_t*) { S.kegNum = 1 + lv_dropdown_get_selected(ddKeg); Store::saveSettings(); }
 static void onSettle(lv_event_t*) { S.settleMs = 200 + 100 * lv_dropdown_get_selected(ddSettle); Store::saveSettings(); }
 static void onRound(lv_event_t*) { S.round10 = lv_obj_has_state(swRound, LV_STATE_CHECKED); Store::saveSettings(); }
 static void onAuto(lv_event_t*) { S.autoZero = lv_obj_has_state(swAuto, LV_STATE_CHECKED); Store::saveSettings(); }
@@ -376,6 +377,9 @@ void UI::begin() {
   b = button(pnlSet, "Step 1: lying flat", onCalZero); lv_obj_set_width(b, 300); lv_obj_set_pos(b, 0, 182);
   btnStep2 = button(pnlSet, "Step 2: on end", onCalRef);
   lv_obj_set_width(btnStep2, 300); lv_obj_set_pos(btnStep2, 320, 182);
+  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "This display"); lv_obj_set_pos(l, 640, 150);
+  ddKeg = dropdown(pnlSet, "KEG 1\nKEG 2\nKEG 3\nKEG 4", S.kegNum - 1, onKeg);
+  lv_obj_set_width(ddKeg, 128); lv_obj_set_pos(ddKeg, 640, 182);
   // On-end target for this tester (what its DFI2 reads standing on end); default CAL_REFERENCE
   l = label(pnlSet, &lv_font_montserrat_20, C_TEXT, "On-end target"); lv_obj_set_pos(l, 0, 258);
   b = button(pnlSet, "-10", onRefM10); lv_obj_set_size(b, 64, 52); lv_obj_set_pos(b, 160, 244);

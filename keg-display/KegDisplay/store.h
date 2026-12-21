@@ -12,7 +12,8 @@ struct Settings {
   uint16_t settleMs = DEFAULT_SETTLE_MS;
   bool     round10 = false;      // show to the nearest 10 like the DFI2
   bool     autoZero = true;
-  float    calRef = CAL_REFERENCE;   // what this tester should read standing on end (set in Settings)
+  float    calRef = CAL_REFERENCE;
+  uint8_t  kegNum = 1;           // which KEG this display is on (1-4); goes in each pull as dev "keg-N"   // what this tester should read standing on end (set in Settings)
 };
 
 // One finished pull, as saved on the display and uploaded to Firebase.

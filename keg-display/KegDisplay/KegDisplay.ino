@@ -23,7 +23,8 @@ static void stampPull(SavedPull& p) {
     strftime(p.time, sizeof p.time, "%H:%M:%S", &t);
     strncpy(p.day, D[t.tm_wday], sizeof p.day - 1);
     eventIdFor(TRACKS[Store::S.track].name, t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, p.eid, sizeof p.eid);
-    snprintf(p.id, sizeof p.id, "%s-%02d%02d%02d-%s-%s", p.date, t.tm_hour, t.tm_min, t.tm_sec, lane, loc);
+    snprintf(p.id, sizeof p.id, "%s-%02d%02d%02d-%s-%s-k%u", p.date, t.tm_hour, t.tm_min, t.tm_sec, lane, loc,
+             (unsigned)Store::S.kegNum);   // -k1..-k4: which KEG, so two displays never clash
   } else {
     // No clock yet: saved now, dated as soon as Wi-Fi sets the clock (same power-on).
     snprintf(p.id, sizeof p.id, "noclock-%lu", (unsigned long)p.millisAt);
