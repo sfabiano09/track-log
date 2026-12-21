@@ -171,7 +171,7 @@ bool Meas::calibrateReference() {
   float m, sp; rawStats(m, sp);
   float span = m - S.calZeroRaw;
   if (statCount < STAT_N || fabsf(span) < 1000) return false;   // nothing on the load cell: refuse
-  S.scale = CAL_REFERENCE / span;
+  S.scale = S.calRef / span;
   S.calibrated = true;
   Store::saveSettings();
   return true;

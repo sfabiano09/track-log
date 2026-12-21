@@ -15,5 +15,5 @@ namespace Meas {
   bool  takeTooLong();         // true once after a 'pull' that ran past MAX_TEST_MS (ignored, not saved)
   void  setPaused(bool p);     // pause pull detection and auto-zero (Check / calibration screens)
   bool  zeroNow();             // Zero button / calibration step 1 (tester lying flat)
-  bool  calibrateReference();  // calibration step 2 (tester standing on end = CAL_REFERENCE)
+  bool  calibrateReference();  // calibration step 2 (tester standing on end = Settings target S.calRef)
 }

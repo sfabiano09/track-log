@@ -29,7 +29,7 @@ static lv_obj_t *lblAvg, *lblDelta, *lblPeak, *lblVar, *lblWin, *lblLive, *lblWa
 static lv_obj_t *pnlCheck, *lblChkVal, *lblChkMsg;
 static lv_obj_t *pnlCmp, *lblCmp;
 static lv_obj_t *pnlRec, *lstRec, *lblRecMsg, *btnRecDel, *btnRecUp;
-static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet;
+static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet, *btnStep2, *lblRef;
 static lv_obj_t *lblToast; static uint32_t toastUntil = 0;
 static bool noSensor = false;
 
@@ -152,6 +152,25 @@ static void onClearPending(lv_event_t* e) {
     String m = "Tap again to delete " + String(n); lv_label_set_text(lbl, m.c_str());
   }
 }
+
+// ---------- On-end target ----------
+static void showRef() {
+  char t[40];
+  snprintf(t, sizeof t, "%d", (int)S.calRef); lv_label_set_text(lblRef, t);
+  snprintf(t, sizeof t, "Step 2: on end = %d", (int)S.calRef); lv_label_set_text(lv_obj_get_child(btnStep2, 0), t);
+}
+static void changeRef(float to) {
+  if (to < 1000) to = 1000; if (to > 9000) to = 9000;
+  if (S.calibrated && S.calRef > 0) S.scale *= to / S.calRef;   // same as redoing Step 2 with the new target
+  S.calRef = to; Store::saveSettings(); showRef();
+  lv_label_set_text(lblCal, S.calibrated ? "Target changed; calibration adjusted to match. Check it with Daily check."
+                                         : "Target changed. Now do Step 1 and Step 2.");
+}
+static void onRefM10(lv_event_t*) { changeRef(S.calRef - 10); }
+static void onRefM1(lv_event_t*)  { changeRef(S.calRef - 1); }
+static void onRefP1(lv_event_t*)  { changeRef(S.calRef + 1); }
+static void onRefP10(lv_event_t*) { changeRef(S.calRef + 10); }
+static void onRefReset(lv_event_t*) { changeRef(CAL_REFERENCE); }
 
 // ---------- Recent pulls ----------
 static Store::Row recRows[25]; static int recN = 0, recSel = -1;
@@ -355,12 +374,22 @@ void UI::begin() {
 
   l = label(pnlSet, &lv_font_montserrat_20, C_TEXT, "Calibrate"); lv_obj_set_pos(l, 0, 150);
   b = button(pnlSet, "Step 1: lying flat", onCalZero); lv_obj_set_width(b, 300); lv_obj_set_pos(b, 0, 182);
-  char step2[40]; snprintf(step2, sizeof step2, "Step 2: on end = %d", (int)CAL_REFERENCE);
-  b = button(pnlSet, step2, onCalRef);
-  lv_obj_set_width(b, 300); lv_obj_set_pos(b, 320, 182);
+  btnStep2 = button(pnlSet, "Step 2: on end", onCalRef);
+  lv_obj_set_width(btnStep2, 300); lv_obj_set_pos(btnStep2, 320, 182);
+  // On-end target for this tester (what its DFI2 reads standing on end); default CAL_REFERENCE
+  l = label(pnlSet, &lv_font_montserrat_20, C_TEXT, "On-end target"); lv_obj_set_pos(l, 0, 258);
+  b = button(pnlSet, "-10", onRefM10); lv_obj_set_size(b, 64, 52); lv_obj_set_pos(b, 160, 244);
+  b = button(pnlSet, "-1", onRefM1);   lv_obj_set_size(b, 64, 52); lv_obj_set_pos(b, 232, 244);
+  lblRef = label(pnlSet, &lv_font_montserrat_28, C_TEXT, ""); lv_obj_set_width(lblRef, 100); lv_obj_set_pos(lblRef, 304, 254);
+  lv_obj_set_style_text_align(lblRef, LV_TEXT_ALIGN_CENTER, 0);
+  b = button(pnlSet, "+1", onRefP1);   lv_obj_set_size(b, 64, 52); lv_obj_set_pos(b, 412, 244);
+  b = button(pnlSet, "+10", onRefP10); lv_obj_set_size(b, 64, 52); lv_obj_set_pos(b, 484, 244);
+  char rs[24]; snprintf(rs, sizeof rs, "Reset %d", (int)CAL_REFERENCE);
+  b = button(pnlSet, rs, onRefReset);  lv_obj_set_size(b, 150, 52); lv_obj_set_pos(b, 560, 244);
+  showRef();
   lblCal = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Lay the tester flat, press Step 1. Stand it on end, press Step 2.");
-  lv_obj_set_width(lblCal, 760); lv_obj_set_pos(lblCal, 0, 244);
-  lblNet = label(pnlSet, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_width(lblNet, 760); lv_obj_set_pos(lblNet, 0, 300);
+  lv_obj_set_width(lblCal, 760); lv_obj_set_pos(lblCal, 0, 306);
+  lblNet = label(pnlSet, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_width(lblNet, 760); lv_obj_set_pos(lblNet, 0, 340);
   b = button(pnlSet, "Delete waiting pulls", onClearPending); lv_obj_set_width(b, 300); lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 0, 0);
   b = button(pnlSet, "Done", onSetClose, true); lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
@@ -470,10 +499,10 @@ void UI::tick() {
   // Check panel
   if (!lv_obj_has_flag(pnlCheck, LV_OBJ_FLAG_HIDDEN)) {
     float m; bool st2 = Meas::steady(m);
-    snprintf(buf, sizeof buf, "%d   (target %d)", (int)shown(Meas::absolute()), (int)CAL_REFERENCE); lv_label_set_text(lblChkVal, buf);
+    snprintf(buf, sizeof buf, "%d   (target %d)", (int)shown(Meas::absolute()), (int)S.calRef); lv_label_set_text(lblChkVal, buf);
     if (!st2) { lv_label_set_text(lblChkMsg, "Settling..."); lv_obj_set_style_text_color(lblChkMsg, C_MUTED, 0); }
-    else if (fabsf(m - CAL_REFERENCE) <= CHECK_TOLERANCE) { lv_label_set_text(lblChkMsg, "GOOD: within +/- 20"); lv_obj_set_style_text_color(lblChkMsg, C_GREEN, 0); }
-    else { snprintf(buf, sizeof buf, "CHECK: off by %+d", (int)(m - CAL_REFERENCE)); lv_label_set_text(lblChkMsg, buf); lv_obj_set_style_text_color(lblChkMsg, C_AMBER, 0); }
+    else if (fabsf(m - S.calRef) <= CHECK_TOLERANCE) { lv_label_set_text(lblChkMsg, "GOOD: within +/- 20"); lv_obj_set_style_text_color(lblChkMsg, C_GREEN, 0); }
+    else { snprintf(buf, sizeof buf, "CHECK: off by %+d", (int)(m - S.calRef)); lv_label_set_text(lblChkMsg, buf); lv_obj_set_style_text_color(lblChkMsg, C_AMBER, 0); }
   }
   // Settings panel network line
   if (!lv_obj_has_flag(pnlSet, LV_OBJ_FLAG_HIDDEN)) {

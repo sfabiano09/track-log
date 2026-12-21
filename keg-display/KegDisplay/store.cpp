@@ -30,6 +30,8 @@ void Store::begin() {
   S.settleMs   = prefs.getUShort("settle", DEFAULT_SETTLE_MS);
   S.round10    = prefs.getBool("round10", false);
   S.autoZero   = prefs.getBool("autozero", true);
+  S.calRef     = prefs.getFloat("calref", CAL_REFERENCE);
+  if (S.calRef < 1000 || S.calRef > 9000) S.calRef = CAL_REFERENCE;
   if (S.track >= NUM_TRACKS) S.track = 0;
   if (S.lane >= NUM_LANES) S.lane = 0;
   if (S.loc >= NUM_LOCS) S.loc = 0;
@@ -44,6 +46,7 @@ void Store::saveSettings() {
   prefs.putBool("cal", S.calibrated); prefs.putInt("zero", S.calZeroRaw); prefs.putFloat("scale", S.scale);
   prefs.putUChar("track", S.track); prefs.putUChar("lane", S.lane); prefs.putUChar("loc", S.loc);
   prefs.putUShort("settle", S.settleMs); prefs.putBool("round10", S.round10); prefs.putBool("autozero", S.autoZero);
+  prefs.putFloat("calref", S.calRef);
   Board::resyncScreen();
 }
 
