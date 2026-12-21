@@ -122,6 +122,74 @@ int Store::clearPending() {
   unlock(); Board::resyncScreen(); return n;
 }
 
+// Newest first: names start with the date and time; "noclock-..." pulls (clock not set yet) are the newest.
+static bool newer(const String& a, const String& b) {
+  bool na = a.startsWith("noclock"), nb = b.startsWith("noclock");
+  if (na != nb) return na;
+  return b < a;
+}
+
+int Store::recent(Row* out, int max) {
+  lock();
+  // Pick the newest `max` names from both folders.
+  String names[30]; bool sent[30]; int n = 0; if (max > 30) max = 30;
+  const char* dirs[2] = {"/pending", "/sent"};
+  for (int di = 0; di < 2; di++) {
+    File d = LittleFS.open(dirs[di]); if (!d) continue;
+    for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+      String nm = f.name();
+      if (di == 1) {                                  // an uploaded pull re-queued as deleted is listed once, from /pending
+        bool dup = false; for (int i = 0; i < n; i++) if (!sent[i] && names[i] == nm) { dup = true; break; }
+        if (dup) continue;
+      }
+      int pos = n;
+      while (pos > 0 && newer(nm, names[pos - 1])) pos--;
+      if (pos >= max) continue;
+      int last = n < max ? n : max - 1;
+      for (int i = last; i > pos; i--) { names[i] = names[i - 1]; sent[i] = sent[i - 1]; }
+      names[pos] = nm; sent[pos] = di == 1; if (n < max) n++;
+    }
+  }
+  // Read the summary of each (a filter skips the curve).
+  JsonDocument filter;
+  for (const char* k : {"date", "time", "day", "lane", "loc", "avg", "ok", "clock", "deleted"}) filter[k] = true;
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    File f = LittleFS.open(String(dirs[sent[i] ? 1 : 0]) + "/" + names[i], "r"); if (!f) continue;
+    JsonDocument doc; DeserializationError e = deserializeJson(doc, f, DeserializationOption::Filter(filter)); f.close();
+    if (e || (doc["deleted"] | false)) continue;      // deleted pulls are hidden
+    Row& r = out[k++];
+    strlcpy(r.name, names[i].c_str(), sizeof r.name);
+    strlcpy(r.date, doc["date"] | "", sizeof r.date); strlcpy(r.time, doc["time"] | "", sizeof r.time);
+    strlcpy(r.day, doc["day"] | "", sizeof r.day);
+    strlcpy(r.lane, doc["lane"] | "", sizeof r.lane); strlcpy(r.loc, doc["loc"] | "", sizeof r.loc);
+    r.avg = doc["avg"] | 0.0f; r.ok = doc["ok"] | false; r.sent = sent[i]; r.hasClock = doc["clock"] | false;
+  }
+  unlock();
+  return k;
+}
+
+bool Store::deletePull(const Row& r) {
+  lock(); bool ok = false;
+  if (!r.sent) ok = LittleFS.remove(String("/pending/") + r.name);
+  else {
+    // Already in Firebase: queue a copy marked deleted. The next Upload overwrites the Firebase copy with it.
+    String path = String("/sent/") + r.name;
+    File f = LittleFS.open(path, "r");
+    if (f) {
+      JsonDocument doc; DeserializationError e = deserializeJson(doc, f); f.close();
+      if (!e) {
+        doc["deleted"] = true;
+        File o = LittleFS.open(String("/pending/") + r.name, "w");
+        if (o) { ok = serializeJson(doc, o) > 0; o.close(); }
+        if (ok) LittleFS.remove(path);
+      }
+    }
+  }
+  unlock(); Board::resyncScreen();
+  return ok;
+}
+
 int Store::noClockCount() {
   lock(); int n = 0; File d = LittleFS.open("/pending");
   for (File f = d.openNextFile(); f; f = d.openNextFile()) if (String(f.name()).startsWith("noclock")) n++;

@@ -28,6 +28,7 @@ static lv_obj_t *chart; static lv_chart_series_t *serPrev, *serWin, *serCur;
 static lv_obj_t *lblAvg, *lblDelta, *lblPeak, *lblVar, *lblWin, *lblLive, *lblWarn;
 static lv_obj_t *pnlCheck, *lblChkVal, *lblChkMsg;
 static lv_obj_t *pnlCmp, *lblCmp;
+static lv_obj_t *pnlRec, *lstRec, *lblRecMsg, *btnRecDel, *btnRecUp;
 static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet;
 static lv_obj_t *lblToast; static uint32_t toastUntil = 0;
 static bool noSensor = false;
@@ -152,6 +153,81 @@ static void onClearPending(lv_event_t* e) {
   }
 }
 
+// ---------- Recent pulls ----------
+static Store::Row recRows[25]; static int recN = 0, recSel = -1;
+static uint32_t recDelArmedUntil = 0;
+static const char* locLabel(const char* code) {
+  for (int i = 0; i < NUM_LOCS; i++) if (!strcmp(LOCS[i].code, code)) return LOCS[i].label;
+  return code;
+}
+static void onRecRow(lv_event_t* e);
+static void fillRecent() {
+  recN = Store::recent(recRows, 25); recSel = -1; recDelArmedUntil = 0;
+  lv_obj_clean(lstRec);
+  int waiting = 0;
+  for (int i = 0; i < recN; i++) {
+    const Store::Row& r = recRows[i];
+    if (!r.sent) waiting++;
+    char when[24] = "no time";
+    if (r.hasClock && strlen(r.time) >= 5) {
+      int hh = atoi(r.time), mm = atoi(r.time + 3); int h12 = hh % 12 ? hh % 12 : 12;
+      int mo = atoi(r.date + 5), dd = atoi(r.date + 8);
+      snprintf(when, sizeof when, "%s %d/%d  %d:%02d %s", r.day, mo, dd, h12, mm, hh < 12 ? "AM" : "PM");
+    }
+    char avg[12]; if (r.ok) snprintf(avg, sizeof avg, "%d", (int)shown(r.avg)); else strcpy(avg, "no avg");
+    lv_obj_t* row = lv_btn_create(lstRec);
+    lv_obj_set_size(row, lv_pct(100), 48);
+    lv_obj_set_style_radius(row, 8, 0); lv_obj_set_style_shadow_width(row, 0, 0);
+    lv_obj_set_style_bg_color(row, C_CARD, 0); lv_obj_set_style_border_width(row, 1, 0); lv_obj_set_style_border_color(row, C_LINE, 0);
+    lv_obj_set_style_bg_color(row, lv_color_hex(0xDBEAFE), LV_STATE_CHECKED); lv_obj_set_style_border_color(row, C_BLUE, LV_STATE_CHECKED);
+    lv_obj_set_style_border_width(row, 3, LV_STATE_CHECKED);
+    lv_obj_t* l;
+    l = label(row, &lv_font_montserrat_20, C_TEXT, when);   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+    l = label(row, &lv_font_montserrat_20, C_TEXT, r.lane); lv_obj_align(l, LV_ALIGN_LEFT_MID, 250, 0);
+    l = label(row, &lv_font_montserrat_20, C_TEXT, locLabel(r.loc)); lv_obj_align(l, LV_ALIGN_LEFT_MID, 310, 0);
+    l = label(row, &lv_font_montserrat_20, C_TEXT, avg);    lv_obj_align(l, LV_ALIGN_LEFT_MID, 470, 0);
+    l = label(row, &lv_font_montserrat_14, r.sent ? C_GREEN : C_AMBER, r.sent ? "Uploaded" : "Waiting");
+    lv_obj_align(l, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_add_event_cb(row, onRecRow, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+  }
+  if (recN == 0) label(lstRec, &lv_font_montserrat_20, C_MUTED, "No pulls yet.");
+  lv_label_set_text(lv_obj_get_child(btnRecDel, 0), "Delete");
+  String up = waiting ? "Upload " + String(waiting) : String("Upload");
+  lv_label_set_text(lv_obj_get_child(btnRecUp, 0), up.c_str());
+  lv_label_set_text(lblRecMsg, recN ? "Tap a pull to pick it." : "");
+}
+static void onRecRow(lv_event_t* e) {
+  int i = (int)(intptr_t)lv_event_get_user_data(e);
+  recSel = (recSel == i) ? -1 : i; recDelArmedUntil = 0;
+  lv_label_set_text(lv_obj_get_child(btnRecDel, 0), "Delete");
+  uint32_t n = lv_obj_get_child_cnt(lstRec);
+  for (uint32_t k = 0; k < n; k++) {
+    lv_obj_t* c = lv_obj_get_child(lstRec, k);
+    if ((int)k == recSel) lv_obj_add_state(c, LV_STATE_CHECKED); else lv_obj_clear_state(c, LV_STATE_CHECKED);
+  }
+  if (recSel < 0) { lv_label_set_text(lblRecMsg, "Tap a pull to pick it."); return; }
+  lv_label_set_text(lblRecMsg, recRows[recSel].sent ? "Picked (already uploaded: Delete also removes it from Track Log at the next Upload)." : "Picked.");
+}
+static void onRecDelete(lv_event_t*) {
+  if (recSel < 0) { lv_label_set_text(lblRecMsg, "Tap a pull first, then Delete."); return; }
+  if (millis() > recDelArmedUntil) {                                  // first tap: ask to confirm
+    recDelArmedUntil = millis() + 4000;
+    lv_label_set_text(lv_obj_get_child(btnRecDel, 0), "Tap again");
+    lv_label_set_text(lblRecMsg, "Tap Delete again within 4 s to delete the picked pull.");
+    return;
+  }
+  bool ok = Store::deletePull(recRows[recSel]);
+  fillRecent();
+  lv_label_set_text(lblRecMsg, ok ? "Deleted." : "Could not delete that pull.");
+}
+static void onRecUpload(lv_event_t*) {
+  if (Store::pendingCount() == 0) { lv_label_set_text(lblRecMsg, "Nothing waiting to upload."); return; }
+  Cloud::requestUpload();
+  lv_label_set_text(lblRecMsg, Cloud::wifiUp() ? "Uploading..." : "Will upload when Wi-Fi connects.");
+}
+static void onRecOpen(lv_event_t*) { lv_obj_add_flag(pnlMenu, LV_OBJ_FLAG_HIDDEN); fillRecent(); lv_obj_clear_flag(pnlRec, LV_OBJ_FLAG_HIDDEN); }
+static void onRecClose(lv_event_t*) { lv_obj_add_flag(pnlRec, LV_OBJ_FLAG_HIDDEN); }
+
 // ---------- build ----------
 void UI::begin() {
   lv_obj_t* scr = lv_scr_act();
@@ -222,10 +298,11 @@ void UI::begin() {
   // Menu panel: the tools that used to be along the bottom
   pnlMenu = panel();
   label(pnlMenu, &lv_font_montserrat_28, C_TEXT, "Menu");
-  b = button(pnlMenu, "Zero", onMenuZero);      lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 0, 60);
-  b = button(pnlMenu, "Daily check", onCheckOpen); lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 390, 60);
-  b = button(pnlMenu, "Compare", onCmpOpen);   lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 0, 150);
-  b = button(pnlMenu, "Settings", onSetOpen);  lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 390, 150);
+  b = button(pnlMenu, "Recent pulls / Upload", onRecOpen, true); lv_obj_set_size(b, 750, 70); lv_obj_set_pos(b, 0, 50);
+  b = button(pnlMenu, "Zero", onMenuZero);      lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 0, 140);
+  b = button(pnlMenu, "Daily check", onCheckOpen); lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 390, 140);
+  b = button(pnlMenu, "Compare", onCmpOpen);   lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 0, 230);
+  b = button(pnlMenu, "Settings", onSetOpen);  lv_obj_set_size(b, 360, 70); lv_obj_set_pos(b, 390, 230);
   b = button(pnlMenu, "Close", onMenuClose, true); lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
   // Check panel: stand the tester on end and compare with the reference
@@ -243,6 +320,19 @@ void UI::begin() {
   lblCmp = label(pnlCmp, &lv_font_montserrat_28, C_TEXT, ""); lv_obj_set_pos(lblCmp, 0, 50);
   b = button(pnlCmp, "Clear", onCmpClear);         lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, 0, 0);
   b = button(pnlCmp, "Close", onCmpClose, true);   lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+
+  // Recent pulls panel: last 25, newest first; pick one to delete; Upload sends what's waiting
+  pnlRec = panel();
+  label(pnlRec, &lv_font_montserrat_28, C_TEXT, "Recent pulls");
+  lstRec = lv_obj_create(pnlRec);
+  lv_obj_set_size(lstRec, 768, 318); lv_obj_set_pos(lstRec, 0, 40);
+  lv_obj_set_flex_flow(lstRec, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_row(lstRec, 6, 0); lv_obj_set_style_pad_all(lstRec, 6, 0);
+  lv_obj_set_style_bg_color(lstRec, C_BG, 0); lv_obj_set_style_border_width(lstRec, 0, 0);
+  lv_obj_set_scroll_dir(lstRec, LV_DIR_VER);
+  lblRecMsg = label(pnlRec, &lv_font_montserrat_14, C_MUTED, ""); lv_obj_set_width(lblRecMsg, 768); lv_obj_set_pos(lblRecMsg, 0, 364);
+  btnRecDel = button(pnlRec, "Delete", onRecDelete);     lv_obj_set_width(btnRecDel, 200); lv_obj_align(btnRecDel, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  btnRecUp  = button(pnlRec, "Upload", onRecUpload, true); lv_obj_set_width(btnRecUp, 240); lv_obj_align(btnRecUp, LV_ALIGN_BOTTOM_MID, 0, 0);
+  b = button(pnlRec, "Close", onRecClose);                lv_obj_set_width(b, 200); lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
 
   // Settings panel
   pnlSet = panel();
@@ -355,10 +445,19 @@ void UI::tick() {
   // Upload status
   static int pending = 0; static uint32_t countedAt = 0;   // counting files is slow-ish: every 2 s
   if (millis() - countedAt > 2000) { pending = Store::pendingCount(); countedAt = millis(); }
-  String st = Cloud::status();
-  if (pending > 0) st = String(pending) + " waiting - " + st;
+  String st;
+  if (Cloud::uploadRequested()) st = Cloud::status();                       // uploading now (or its error)
+  else if (pending > 0) st = String(pending) + " waiting (Menu > Recent pulls)";
+  else st = Cloud::wifiUp() ? "Nothing waiting" : "No Wi-Fi";
   lv_label_set_text(lblStatus, st.c_str());
-  lv_obj_set_style_text_color(lblStatus, pending == 0 && Cloud::wifiUp() ? C_GREEN : C_AMBER, 0);
+  lv_obj_set_style_text_color(lblStatus, pending == 0 ? C_GREEN : C_AMBER, 0);
+  // Keep the Recent pulls page's Upload button and "Waiting" tags current while it's open
+  static bool wasUploading = false;
+  bool upNow = Cloud::uploadRequested();
+  if (wasUploading && !upNow && !lv_obj_has_flag(pnlRec, LV_OBJ_FLAG_HIDDEN)) {
+    fillRecent(); lv_label_set_text(lblRecMsg, Cloud::status().c_str());
+  }
+  wasUploading = upNow;
 
   // Live number and the curve drawing as the pull happens
   snprintf(buf, sizeof buf, "Live  %d%s", (int)shown(Meas::live()), Meas::sensorOk() ? "" : "   (no sensor)");

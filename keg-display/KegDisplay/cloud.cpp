@@ -14,7 +14,7 @@
 
 static WiFiMulti wifi;
 static String idToken; static uint32_t tokenAtMs = 0;
-static volatile bool wifiOk = false, timeStarted = false;
+static volatile bool wifiOk = false, timeStarted = false, wantUpload = false;
 static String statusText = "Starting", lastId, lastErr;
 static SemaphoreHandle_t mtx;   // guards statusText and lastId (Strings must not be copied inside a critical section)
 static char tzNow[40] = TZ_E;
@@ -24,6 +24,8 @@ String Cloud::status() { xSemaphoreTake(mtx, portMAX_DELAY); String s = statusTe
 String Cloud::lastError() { xSemaphoreTake(mtx, portMAX_DELAY); String s = lastErr; xSemaphoreGive(mtx); return s; }
 String Cloud::lastUploadedId() { xSemaphoreTake(mtx, portMAX_DELAY); String s = lastId; xSemaphoreGive(mtx); return s; }
 bool Cloud::wifiUp() { return wifiOk; }
+void Cloud::requestUpload() { wantUpload = true; }
+bool Cloud::uploadRequested() { return wantUpload; }
 bool Cloud::clockSet() { return time(nullptr) > 1700000000; }
 
 void Cloud::setTimeZone(const char* tz) {
@@ -106,7 +108,16 @@ static void task(void*) {
     Store::fixClock();
 
     String path, json, id;
-    if (!Store::nextPending(path, json)) { if (Store::noClockCount() == 0) setStatus("All uploaded"); vTaskDelay(pdMS_TO_TICKS(2000)); continue; }
+    if (!wantUpload) {                                            // uploads only when asked
+      int n = Store::pendingCount();
+      setStatus(n ? String(n) + " to upload" : "Nothing to upload");
+      vTaskDelay(pdMS_TO_TICKS(1000)); continue;
+    }
+    if (!Store::nextPending(path, json)) {
+      wantUpload = false;
+      setStatus(Store::noClockCount() ? "Some pulls have no time" : "All uploaded");
+      vTaskDelay(pdMS_TO_TICKS(2000)); continue;
+    }
     if (!ensureLogin()) { vTaskDelay(pdMS_TO_TICKS(10000)); continue; }
     setStatus("Uploading");
     bool up = upload(json, id);

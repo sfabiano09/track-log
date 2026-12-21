@@ -780,7 +780,7 @@ async function openKeg(){
   catch(e){$("kegList").innerHTML=`<p class="help">Couldn't load KEG pulls (${esc(e.message||e)}). They need a signal the first time.</p>`;return}
   const lane=editing.lane||"", at=hmMin(editing.time||nowHM());
   // this day's pulls that have an average; same lane first, then closest in time to this reading
-  kegPulls=list.filter(k=>k.date===editing.date&&k.ok!==false&&has(k.avg)&&KEG_LOC[k.loc])
+  kegPulls=list.filter(k=>k.date===editing.date&&k.ok!==false&&k.deleted!==true&&has(k.avg)&&KEG_LOC[k.loc])
     .sort((a,b)=>((lane&&a.lane!==lane)-(lane&&b.lane!==lane))||(Math.abs(hmMin(a.time)-at)-Math.abs(hmMin(b.time)-at)));
   if(!kegPulls.length){$("kegList").innerHTML=`<p class="help">No KEG pulls uploaded for ${esc(editing.event)} on this day yet. Check that the display shows "All uploaded".</p>`;return}
   const used=new Set(editing.kegIds||[]);

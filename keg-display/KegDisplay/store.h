@@ -39,5 +39,17 @@ namespace Store {
   void fixClock();
   int  noClockCount();
 
+  // Recent pulls (waiting and uploaded), newest first, for the Recent pulls page.
+  struct Row {
+    char name[56];                 // file name, e.g. "2026-12-18-133700-L-k60.json"
+    char date[11], time[9], day[4];
+    char lane[4], loc[8];
+    float avg; bool ok, sent, hasClock;
+  };
+  int  recent(Row* out, int max);
+  // Deletes a pull. Waiting: removed from the display. Uploaded: marked deleted and queued, so the next
+  // Upload tells Firebase (Add KEG then hides it). Returns false if it wasn't found.
+  bool deletePull(const Row& r);
+
   void lock(); void unlock();   // flash is shared by the screen and the upload task
 }
