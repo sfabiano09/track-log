@@ -517,8 +517,10 @@ void UI::tick() {
   snprintf(buf, sizeof buf, "Live  %d%s", (int)shown(Meas::live()), Meas::sensorOk() ? "" : "   (no sensor)");
   lv_label_set_text(lblLive, buf);
   if (Meas::sensorOk()) noSensor = false;
-  if (noSensor || !Meas::sensorOk()) lv_label_set_text(lblWarn, "Amplifier not answering: retrying. If it stays, check the 4 I2C wires.");
+  static bool ampWarn = false;                               // clear the warning once it answers again
+  if (noSensor || !Meas::sensorOk()) { lv_label_set_text(lblWarn, "Amplifier not answering: retrying. If it stays, check the 4 I2C wires."); ampWarn = true; }
   else if (!S.calibrated) lv_label_set_text(lblWarn, "Not calibrated yet: open Settings > Calibrate.");
+  else if (ampWarn) { lv_label_set_text(lblWarn, ""); ampWarn = false; }
   if (Meas::recording()) { int n = Meas::liveCurve(live, MAX_CURVE_PTS); drawCurves(live, n, nullptr); }
 
   // Check panel
