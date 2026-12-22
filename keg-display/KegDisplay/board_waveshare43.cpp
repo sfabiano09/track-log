@@ -72,6 +72,23 @@ static i2c_master_dev_handle_t devFor(uint8_t addr) {
   return h;
 }
 
+String Board::i2cDiag() {
+  if (!bus) {
+    for (int p = 0; p < 2 && !bus; p++)
+      if (i2c_master_get_bus_handle((i2c_port_num_t)p, &bus) != ESP_OK) bus = nullptr;
+  }
+  if (!bus) return "I2C: no bus handle";
+  String s = "I2C:";
+  const uint8_t addrs[] = {0x2A, 0x5D, 0x14, 0x24};
+  const char* names[] = {"amp", "touch", "touch", "expander"};
+  for (int i = 0; i < 4; i++) {
+    esp_err_t e = i2c_master_probe(bus, addrs[i], 50);
+    if (e == ESP_OK) s += String(" ") + names[i] + " 0x" + String(addrs[i], HEX) + " ok;";
+    else if (i == 0) s += String(" amp 0x2A ") + esp_err_to_name(e) + ";";
+  }
+  return s;
+}
+
 bool Board::i2cWrite(uint8_t addr, const uint8_t* data, size_t len) {
   i2c_master_dev_handle_t h = devFor(addr);
   return h && i2c_master_transmit(h, data, len, I2C_TIMEOUT_MS) == ESP_OK;

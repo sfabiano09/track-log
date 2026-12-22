@@ -534,6 +534,9 @@ void UI::tick() {
     String net = String("Wi-Fi: ") + (Cloud::wifiUp() ? "connected" : "not connected") + "    Upload: " + Cloud::status()
                + "    Waiting: " + String(pending);
     String err = Cloud::lastError(); if (err.length()) net += "\nLast error: " + err;
+    static String diag; static uint32_t diagAt = 0;
+    if (!Meas::sensorOk() && millis() - diagAt > 3000) { diagAt = millis(); diag = Board::i2cDiag(); }
+    if (!Meas::sensorOk()) net += "\n" + diag;
     lv_label_set_text(lblNet, net.c_str());
   }
   if (Meas::takeBumped()) {                    // a bump while moving the tester: put the last pull back
