@@ -29,7 +29,7 @@ static lv_obj_t *lblAvg, *lblDelta, *lblPeak, *lblVar, *lblWin, *lblLive, *lblWa
 static lv_obj_t *pnlCheck, *lblChkVal, *lblChkMsg;
 static lv_obj_t *pnlCmp, *lblCmp;
 static lv_obj_t *pnlRec, *lstRec, *lblRecMsg, *btnRecDel, *btnRecUp;
-static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet, *btnStep2, *lblRef, *ddKeg;
+static lv_obj_t *pnlSet, *ddTrack, *ddSettle, *swRound, *swAuto, *lblCal, *lblNet, *btnStep2, *lblRef, *ddKeg, *ddTrim;
 static lv_obj_t *lblToast; static uint32_t toastUntil = 0;
 static bool noSensor = false;
 
@@ -126,6 +126,7 @@ static void onTrack(lv_event_t*) {
   lv_label_set_text(lblTrack, TRACKS[S.track].name);
 }
 static void onKeg(lv_event_t*) { S.kegNum = 1 + lv_dropdown_get_selected(ddKeg); Store::saveSettings(); }
+static void onTrim(lv_event_t*) { S.trimMs = 100 * lv_dropdown_get_selected(ddTrim); Store::saveSettings(); }
 static void onSettle(lv_event_t*) { S.settleMs = 200 + 100 * lv_dropdown_get_selected(ddSettle); Store::saveSettings(); }
 static void onRound(lv_event_t*) { S.round10 = lv_obj_has_state(swRound, LV_STATE_CHECKED); Store::saveSettings(); }
 static void onAuto(lv_event_t*) { S.autoZero = lv_obj_has_state(swAuto, LV_STATE_CHECKED); Store::saveSettings(); }
@@ -360,16 +361,19 @@ void UI::begin() {
   l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Track this week"); lv_obj_set_pos(l, 0, 52);
   const char* trackNames[NUM_TRACKS]; for (int i = 0; i < NUM_TRACKS; i++) trackNames[i] = TRACKS[i].name;
   ddTrack = dropdown(pnlSet, optionsOf(trackNames, NUM_TRACKS).c_str(), S.track, onTrack);
-  lv_obj_set_width(ddTrack, 240); lv_obj_set_pos(ddTrack, 0, 80);
-  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Skip after peak"); lv_obj_set_pos(l, 270, 52);
+  lv_obj_set_width(ddTrack, 220); lv_obj_set_pos(ddTrack, 0, 80);
+  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Skip after peak"); lv_obj_set_pos(l, 236, 52);
   ddSettle = dropdown(pnlSet, "0.2 s\n0.3 s\n0.4 s\n0.5 s\n0.6 s\n0.7 s\n0.8 s\n0.9 s\n1.0 s", (S.settleMs - 200) / 100, onSettle);
-  lv_obj_set_width(ddSettle, 140); lv_obj_set_pos(ddSettle, 270, 80);
-  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Round to 10"); lv_obj_set_pos(l, 440, 52);
-  swRound = lv_switch_create(pnlSet); lv_obj_set_size(swRound, 80, 44); lv_obj_set_pos(swRound, 440, 82);
+  lv_obj_set_width(ddSettle, 130); lv_obj_set_pos(ddSettle, 236, 80);
+  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "End early"); lv_obj_set_pos(l, 400, 52);
+  ddTrim = dropdown(pnlSet, "0.0 s\n0.1 s\n0.2 s\n0.3 s\n0.4 s\n0.5 s\n0.6 s\n0.7 s\n0.8 s\n0.9 s\n1.0 s", S.trimMs / 100, onTrim);
+  lv_obj_set_width(ddTrim, 130); lv_obj_set_pos(ddTrim, 400, 80);
+  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Round 10"); lv_obj_set_pos(l, 548, 52);
+  swRound = lv_switch_create(pnlSet); lv_obj_set_size(swRound, 80, 44); lv_obj_set_pos(swRound, 548, 82);
   if (S.round10) lv_obj_add_state(swRound, LV_STATE_CHECKED);
   lv_obj_add_event_cb(swRound, onRound, LV_EVENT_VALUE_CHANGED, nullptr);
-  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Auto-zero"); lv_obj_set_pos(l, 590, 52);
-  swAuto = lv_switch_create(pnlSet); lv_obj_set_size(swAuto, 80, 44); lv_obj_set_pos(swAuto, 590, 82);
+  l = label(pnlSet, &lv_font_montserrat_20, C_MUTED, "Auto-zero"); lv_obj_set_pos(l, 664, 52);
+  swAuto = lv_switch_create(pnlSet); lv_obj_set_size(swAuto, 80, 44); lv_obj_set_pos(swAuto, 672, 82);
   if (S.autoZero) lv_obj_add_state(swAuto, LV_STATE_CHECKED);
   lv_obj_add_event_cb(swAuto, onAuto, LV_EVENT_VALUE_CHANGED, nullptr);
 

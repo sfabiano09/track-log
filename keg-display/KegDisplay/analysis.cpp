@@ -1,4 +1,5 @@
 #include "analysis.h"
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 
@@ -55,23 +56,25 @@ void analyzePull(const float* v, int n, float rate, int startIdx,
   int ws = peakIdx + (int)(settleMs * rate / 1000.0f);
   if (ws >= n) { r.problem = "pull too short"; fillCurve(v, n, rate, startIdx, n, curveRate, r); return; }
 
-  // ...and ends where the plateau ends: the force suddenly falls below dropFrac of its recent
-  // level (motor done) or jumps well above it (tester lifted for the return stroke).
-  // The recent level follows slow changes, so a plateau that sags over the pull is fine.
-  int smoothN = sec / 20 > 1 ? sec / 20 : 1;               // 50 ms moving average for the test
-  float level = medianOf(v, ws, ws + sec / 2 < n ? ws + sec / 2 : n);
-  float alpha = 1.0f / (0.3f * rate);
-  double run = 0; int drop = n;
-  for (int i = ws; i < n; i++) {
-    run += v[i]; if (i - ws >= smoothN) run -= v[i - smoothN];
-    float sm = (float)(run / (i - ws + 1 < smoothN ? i - ws + 1 : smoothN));
-    if (i - ws >= smoothN) {
-      if (sm < dropFrac * level) { drop = i; break; }
-      float hi = 1.5f * level > r.peak ? 1.5f * level : r.peak;
-      if (sm > hi) { drop = i; break; }
-    }
-    level += alpha * (sm - level);
+  // ...and ends where the plateau ends: the force falls below dropFrac of what it was 0.3 s
+  // earlier (motor stopping / starting to retract), or jumps well above it (tester lifted).
+  // A slow sag over the pull doesn't trip it; a step down does. The window then ends where
+  // that fall began (0.3 s before it was seen).
+  int smoothN = sec / 20 > 1 ? sec / 20 : 1;               // 50 ms moving average
+  int look = (int)(0.3f * rate);
+  static float* sm = nullptr;                               // 16 KB, malloc'd once (lands in PSRAM)
+  if (!sm) sm = (float*)malloc(4000 * sizeof(float));
+  int m = n < 4000 ? n : 4000;
+  if (!sm) { r.problem = "out of memory"; return; }
+  double run = 0;
+  for (int i = 0; i < m; i++) { run += v[i]; if (i >= smoothN) run -= v[i - smoothN]; sm[i] = (float)(run / (i + 1 < smoothN ? i + 1 : smoothN)); }
+  int drop = m, detect = m;
+  for (int i = ws + look; i < m; i++) {
+    float before = sm[i - look];
+    float hi = 1.5f * before > r.peak ? 1.5f * before : r.peak;
+    if (sm[i] < dropFrac * before || sm[i] > hi) { detect = i; drop = i - look; break; }
   }
+  if (drop < ws) drop = ws;
   int we = drop - (int)(trimMs * rate / 1000.0f);
   r.duration = (drop - startIdx) / rate;
   r.winStart = (ws - startIdx) / rate;
@@ -79,7 +82,7 @@ void analyzePull(const float* v, int n, float rate, int startIdx,
 
   // Curve for the screen and the upload: the pull up to half a second after it ends
   // (the lift and return stroke are left off).
-  int curveEnd = drop + sec / 2; if (curveEnd > n) curveEnd = n;
+  int curveEnd = detect + sec / 2; if (curveEnd > n) curveEnd = n;
   fillCurve(v, n, rate, startIdx, curveEnd, curveRate, r);
 
   if (we - ws < (int)(minWindowMs * rate / 1000.0f)) { r.problem = "steady part too short"; return; }

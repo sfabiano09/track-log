@@ -27,7 +27,7 @@
 #define RETURN_IGNORE_MS   5000   // after a pull ends, ignore the motor's return stroke for this long
 #define DEFAULT_SETTLE_MS  400    // skip this long after the breakaway peak
 #define END_TRIM_MS        200    // skip this long before the drop-off
-#define DROP_FRACTION      0.6f   // the drop-off starts where force falls below 60% of the plateau
+#define DROP_FRACTION      0.94f  // window ends where force falls below this share of its level 0.3 s earlier
 #define MIN_WINDOW_MS      300    // shorter averaging window = test flagged "short"
 
 // ---------- Pick lists: identical to Track Log Live (live/index.html) ----------

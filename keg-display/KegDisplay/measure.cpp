@@ -42,7 +42,7 @@ static void rawStats(float& mean, float& spread) {
 
 static void finishPull() {
   TestResult r;
-  analyzePull(rec, recN, (float)RATE, recStart, S.settleMs, END_TRIM_MS, DROP_FRACTION, MIN_WINDOW_MS, CURVE_RATE_HZ, r);
+  analyzePull(rec, recN, (float)RATE, recStart, S.settleMs, S.trimMs, DROP_FRACTION, MIN_WINDOW_MS, CURVE_RATE_HZ, r);
   r.zeroOffset = (workingZero - S.calZeroRaw) * S.scale;
   xSemaphoreTake(mtx, portMAX_DELAY); result = r; haveResult = true; xSemaphoreGive(mtx);
 }

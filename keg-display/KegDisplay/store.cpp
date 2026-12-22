@@ -28,6 +28,7 @@ void Store::begin() {
   S.lane       = prefs.getUChar("lane", 0);
   S.loc        = prefs.getUChar("loc", 2);
   S.settleMs   = prefs.getUShort("settle", DEFAULT_SETTLE_MS);
+  S.trimMs     = prefs.getUShort("trim", END_TRIM_MS); if (S.trimMs > 1000) S.trimMs = END_TRIM_MS;
   S.round10    = prefs.getBool("round10", false);
   S.autoZero   = prefs.getBool("autozero", true);
   S.calRef     = prefs.getFloat("calref", CAL_REFERENCE);
@@ -46,7 +47,7 @@ void Store::begin() {
 void Store::saveSettings() {
   prefs.putBool("cal", S.calibrated); prefs.putInt("zero", S.calZeroRaw); prefs.putFloat("scale", S.scale);
   prefs.putUChar("track", S.track); prefs.putUChar("lane", S.lane); prefs.putUChar("loc", S.loc);
-  prefs.putUShort("settle", S.settleMs); prefs.putBool("round10", S.round10); prefs.putBool("autozero", S.autoZero);
+  prefs.putUShort("settle", S.settleMs); prefs.putUShort("trim", S.trimMs); prefs.putBool("round10", S.round10); prefs.putBool("autozero", S.autoZero);
   prefs.putFloat("calref", S.calRef); prefs.putUChar("kegnum", S.kegNum);
   Board::resyncScreen();
 }

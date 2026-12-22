@@ -10,6 +10,7 @@ struct Settings {
   float    scale = 0.001f;       // display counts per raw unit
   uint8_t  track = 2, lane = 0, loc = 2;   // indexes into TRACKS / LANES / LOCS
   uint16_t settleMs = DEFAULT_SETTLE_MS;
+  uint16_t trimMs = END_TRIM_MS;     // end the averaging window this much before the plateau ends
   bool     round10 = false;      // show to the nearest 10 like the DFI2
   bool     autoZero = true;
   float    calRef = CAL_REFERENCE;
