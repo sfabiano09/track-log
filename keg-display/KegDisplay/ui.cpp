@@ -177,12 +177,31 @@ static void onRefReset(lv_event_t*) { changeRef(CAL_REFERENCE); }
 // ---------- Recent pulls ----------
 static Store::Row recRows[25]; static int recN = 0, recSel = -1;
 static uint32_t recDelArmedUntil = 0;
+static lv_style_t stRow, stRowChk, stCol[5], stSent, stWait; static bool recStyles = false;
+static void initRecStyles() {
+  if (recStyles) return; recStyles = true;
+  lv_style_init(&stRow);
+  lv_style_set_width(&stRow, lv_pct(100)); lv_style_set_height(&stRow, 48);
+  lv_style_set_radius(&stRow, 8); lv_style_set_shadow_width(&stRow, 0);
+  lv_style_set_bg_color(&stRow, C_CARD); lv_style_set_border_width(&stRow, 1); lv_style_set_border_color(&stRow, C_LINE);
+  lv_style_set_text_color(&stRow, C_TEXT); lv_style_set_text_font(&stRow, &lv_font_montserrat_20);
+  lv_style_set_layout(&stRow, LV_LAYOUT_FLEX); lv_style_set_flex_flow(&stRow, LV_FLEX_FLOW_ROW);
+  lv_style_set_flex_cross_place(&stRow, LV_FLEX_ALIGN_CENTER); lv_style_set_flex_track_place(&stRow, LV_FLEX_ALIGN_CENTER);
+  lv_style_set_pad_column(&stRow, 0);
+  lv_style_init(&stRowChk);
+  lv_style_set_bg_color(&stRowChk, lv_color_hex(0xDBEAFE)); lv_style_set_border_color(&stRowChk, C_BLUE); lv_style_set_border_width(&stRowChk, 3);
+  static const lv_coord_t w[5] = {250, 60, 160, 120, 110};
+  for (int c = 0; c < 5; c++) { lv_style_init(&stCol[c]); lv_style_set_width(&stCol[c], w[c]); }
+  lv_style_init(&stSent); lv_style_set_text_color(&stSent, C_GREEN); lv_style_set_text_font(&stSent, &lv_font_montserrat_14);
+  lv_style_init(&stWait); lv_style_set_text_color(&stWait, C_AMBER); lv_style_set_text_font(&stWait, &lv_font_montserrat_14);
+}
 static const char* locLabel(const char* code) {
   for (int i = 0; i < NUM_LOCS; i++) if (!strcmp(LOCS[i].code, code)) return LOCS[i].label;
   return code;
 }
 static void onRecRow(lv_event_t* e);
 static void fillRecent() {
+  initRecStyles();
   recN = Store::recent(recRows, 25); recSel = -1; recDelArmedUntil = 0;
   lv_obj_clean(lstRec);
   int waiting = 0;
@@ -196,19 +215,17 @@ static void fillRecent() {
       snprintf(when, sizeof when, "%s %d/%d  %d:%02d %s", r.day, mo, dd, h12, mm, hh < 12 ? "AM" : "PM");
     }
     char avg[12]; if (r.ok) snprintf(avg, sizeof avg, "%d", (int)shown(r.avg)); else strcpy(avg, "no avg");
+    // Rows use shared styles (not per-object styles): 25 rows fit in LVGL's small memory pool.
     lv_obj_t* row = lv_btn_create(lstRec);
-    lv_obj_set_size(row, lv_pct(100), 48);
-    lv_obj_set_style_radius(row, 8, 0); lv_obj_set_style_shadow_width(row, 0, 0);
-    lv_obj_set_style_bg_color(row, C_CARD, 0); lv_obj_set_style_border_width(row, 1, 0); lv_obj_set_style_border_color(row, C_LINE, 0);
-    lv_obj_set_style_bg_color(row, lv_color_hex(0xDBEAFE), LV_STATE_CHECKED); lv_obj_set_style_border_color(row, C_BLUE, LV_STATE_CHECKED);
-    lv_obj_set_style_border_width(row, 3, LV_STATE_CHECKED);
-    lv_obj_t* l;
-    l = label(row, &lv_font_montserrat_20, C_TEXT, when);   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-    l = label(row, &lv_font_montserrat_20, C_TEXT, r.lane); lv_obj_align(l, LV_ALIGN_LEFT_MID, 250, 0);
-    l = label(row, &lv_font_montserrat_20, C_TEXT, locLabel(r.loc)); lv_obj_align(l, LV_ALIGN_LEFT_MID, 310, 0);
-    l = label(row, &lv_font_montserrat_20, C_TEXT, avg);    lv_obj_align(l, LV_ALIGN_LEFT_MID, 470, 0);
-    l = label(row, &lv_font_montserrat_14, r.sent ? C_GREEN : C_AMBER, r.sent ? "Uploaded" : "Waiting");
-    lv_obj_align(l, LV_ALIGN_RIGHT_MID, 0, 0);
+    if (!row) break;                                   // out of LVGL memory: show what fits
+    lv_obj_add_style(row, &stRow, 0); lv_obj_add_style(row, &stRowChk, LV_STATE_CHECKED);
+    const char* cols[5] = {when, r.lane, locLabel(r.loc), avg, r.sent ? "Uploaded" : "Waiting"};
+    for (int c = 0; c < 5; c++) {
+      lv_obj_t* l = lv_label_create(row); if (!l) break;
+      lv_obj_add_style(l, &stCol[c], 0);
+      lv_label_set_text(l, cols[c]);
+      if (c == 4) lv_obj_add_style(l, r.sent ? &stSent : &stWait, 0);
+    }
     lv_obj_add_event_cb(row, onRecRow, LV_EVENT_CLICKED, (void*)(intptr_t)i);
   }
   if (recN == 0) label(lstRec, &lv_font_montserrat_20, C_MUTED, "No pulls yet.");
