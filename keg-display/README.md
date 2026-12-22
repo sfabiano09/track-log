@@ -120,3 +120,16 @@ service cloud.firestore {
 - **Security:** uploads use HTTPS without checking the server certificate, to keep setup simple.
 - **Units:** the display shows the same counts as the DFI2 (it is calibrated to the DFI2's 4565 on-end reading).
 - **Breakaway peak** reads somewhat higher than the DFI2's PEAK, because the DFI2 smooths quick spikes.
+
+## Laptop setup changes (Dec 22, 2026) — needed for every display
+
+- **esp32 board package 3.2.0** (not newer), with the `high_perf` files swapped in: download
+  `https://dl.espressif.com/AE/esp-arduino-libs/esp32-3.2.0-h.zip`, extract to a short folder (e.g. `C:\h`),
+  then replace `esp32s3` inside `%LOCALAPPDATA%\Arduino15\packages\esp32\tools\esp32-arduino-libs\idf-release_v5.4-2f7dcd86-v1`
+  with the one from the zip (keep the original as a backup). Fixes the grainy / shifted screen.
+- After changing the board package, re-check Tools: ESP32S3 Dev Module, Flash 8MB, OPI PSRAM,
+  8M with spiffs (3MB APP/1.5MB SPIFFS), USB CDC On Boot Enabled.
+- `libraries\lv_conf.h`: `LV_MEM_CUSTOM 1`, and in its `#else` part:
+  `LV_MEM_CUSTOM_INCLUDE <esp_heap_caps.h>`, `LV_MEM_CUSTOM_ALLOC(s) heap_caps_malloc(s, MALLOC_CAP_SPIRAM)`,
+  `LV_MEM_CUSTOM_FREE heap_caps_free`, `LV_MEM_CUSTOM_REALLOC(p, s) heap_caps_realloc(p, s, MALLOC_CAP_SPIRAM)`.
+- `lvgl_v8_port.h`: buffer caps `(MALLOC_CAP_SPIRAM)`, `LVGL_PORT_TASK_STACK_SIZE (16 * 1024)`.
